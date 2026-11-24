@@ -252,6 +252,6 @@ function tariffFromEnv(env) {
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT ?? 8080)
-  const app = createDemoApp({ ingestToken: process.env.INGEST_TOKEN, corsOrigin: process.env.CORS_ORIGIN, tariff: tariffFromEnv(process.env) })
+  const app = createDemoApp({ auth: new Auth({ adminPassword: process.env.ADMIN_PASSWORD || undefined, userPassword: process.env.USER_PASSWORD || undefined }), ingestToken: process.env.INGEST_TOKEN, corsOrigin: process.env.CORS_ORIGIN, tariff: tariffFromEnv(process.env) })
   app.listen(port, () => console.log(`АлматыСу: http://localhost:${port}`))
 }

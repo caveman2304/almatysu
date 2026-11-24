@@ -246,3 +246,11 @@ test('дом: у каждой квартиры есть начисление, с
     assert.ok(b.billing.d30 > b.billing.today * 20)
   })
 })
+
+test('стартовые пароли задаются через настройки: старый admin/admin не входит', async () => {
+  const { Auth } = await import('../src/auth.mjs')
+  await withServer({ auth: new Auth({ adminPassword: 'Str0ng-start-pass' }) }, async (base) => {
+    assert.equal((await post(base, '/api/auth/login', { username: 'admin', password: 'admin' })).status, 401)
+    assert.equal((await post(base, '/api/auth/login', { username: 'admin', password: 'Str0ng-start-pass' })).status, 200)
+  }, { login: false })
+})

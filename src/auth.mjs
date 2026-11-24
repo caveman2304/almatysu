@@ -24,11 +24,11 @@ export class Auth {
   #fails = new Map() // ip -> { count, since }
   #now
 
-  constructor({ now = () => Date.now() } = {}) {
+  constructor({ now = () => Date.now(), adminPassword = 'admin', userPassword = 'almatysu' } = {}) {
     this.#now = now
-    // Стартовые учётные записи заданы владельцем системы; пароль admin сменить в админке.
-    this.#put('almatysu', 'almatysu', 'user')
-    this.#put('admin', 'admin', 'admin')
+    // Стартовые учётные записи. На публичном сервере задайте ADMIN_PASSWORD и USER_PASSWORD.
+    this.#put('almatysu', userPassword, 'user')
+    this.#put('admin', adminPassword, 'admin')
   }
 
   #put(name, password, role) {

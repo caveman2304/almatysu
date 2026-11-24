@@ -11,7 +11,7 @@ npm test                          # 44 теста: расчёты, API, вход
 INGEST_TOKEN=секрет npm start     # http://localhost:8080
 ```
 
-Сайт и API (кроме `/api/health`) закрыты входом. Без `INGEST_TOKEN` приём данных отключён. `PORT` задаёт порт, `CORS_ORIGIN` разрешает чужой сайт для чтения. `TARIFF_WATER` и `TARIFF_SEWAGE` задают тариф в ₸ за м³ (по умолчанию условные 100 и 50).
+Сайт и API (кроме `/api/health`) закрыты входом. Без `INGEST_TOKEN` приём данных отключён. `ADMIN_PASSWORD` и `USER_PASSWORD` задают стартовые пароли (по умолчанию `admin` и `almatysu`, для публичного сервера обязательно задайте свои). `PORT` задаёт порт, `CORS_ORIGIN` разрешает чужой сайт для чтения. `TARIFF_WATER` и `TARIFF_SEWAGE` задают тариф в ₸ за м³ (по умолчанию условные 100 и 50).
 
 ## Вход и роли
 
@@ -56,6 +56,10 @@ INGEST_TOKEN=секрет npm start     # http://localhost:8080
 curl -X POST localhost:8080/api/ingest/meters -H "Authorization: Bearer $INGEST_TOKEN" \
   -d '[{"meterId":"cx-01-b01-h101","m3":0.52}]'
 ```
+
+## Публикация
+
+Бесплатно на [Render](https://render.com): New + → Blueprint → этот репозиторий (файл `render.yaml` уже есть). Render сам сгенерирует `ADMIN_PASSWORD`, `USER_PASSWORD` и `INGEST_TOKEN`, их видно в Environment сервиса. Бесплатный сервис засыпает через 15 минут без запросов и просыпается около минуты, 750 часов в месяц.
 
 ## Структура
 

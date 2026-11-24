@@ -1,0 +1,19 @@
+# Бесплатная публикация на Render: New + → Blueprint → выберите этот репозиторий.
+services:
+  - type: web
+    name: almatysu
+    runtime: node
+    plan: free
+    branch: feature/almatysu-smart-water-platform
+    buildCommand: echo "зависимостей нет"
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 22
+      - key: ADMIN_PASSWORD
+        generateValue: true
+      - key: USER_PASSWORD
+        generateValue: true
+      - key: INGEST_TOKEN
+        generateValue: true
