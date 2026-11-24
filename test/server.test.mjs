@@ -264,3 +264,15 @@ test('PWA: манифест и service worker отдаются без входа
     assert.match((await fetch(`${base}/sw.js`)).headers.get('content-type'), /javascript/)
   }, { login: false })
 })
+
+test('GET /api/balance закрыт входом и отдаёт баланс по комплексам', async () => {
+  await withServer({}, async (base) => {
+    const b = await (await fetch(`${base}/api/balance`)).json()
+    assert.equal(b.complexes.length, 10)
+    assert.ok(b.total.nrw > 0)
+    assert.match((await realFetch(`${base}/`)).headers.get('content-security-policy'), /tile\.openstreetmap\.org/)
+  })
+  await withServer({}, async (base) => {
+    assert.equal((await fetch(`${base}/api/balance`)).status, 401)
+  }, { login: false })
+})

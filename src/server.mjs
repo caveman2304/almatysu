@@ -28,9 +28,9 @@ const MIME = {
 
 const SECURITY_HEADERS = {
   'x-content-type-options': 'nosniff',
-  'referrer-policy': 'no-referrer',
+  'referrer-policy': 'strict-origin-when-cross-origin', // тайлам карты нужен Referer
   'x-frame-options': 'SAMEORIGIN',
-  'content-security-policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'self'",
+  'content-security-policy': "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org; connect-src 'self'; frame-ancestors 'self'",
 }
 
 function decode(part) {
@@ -196,6 +196,7 @@ export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth
     if (get && a === 'complexes' && b) return sendJson(res, 200, store.complex(decode(b), q.get('range') ?? '7d'), cors)
     if (get && a === 'buildings' && !b) return sendJson(res, 200, store.buildingList(), cors)
     if (get && a === 'buildings' && b) return sendJson(res, 200, store.building(decode(b)), cors)
+    if (get && a === 'balance' && !b) return sendJson(res, 200, store.balance(), cors)
     if (get && a === 'billing' && !b) return sendJson(res, 200, store.billing(), cors)
     if (get && a === 'alarms' && !b) return sendJson(res, 200, store.alarms(), cors)
     if (get && a === 'statistics' && !b) return sendJson(res, 200, store.statistics(q.get('range') ?? '30d'), cors)

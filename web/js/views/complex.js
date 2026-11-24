@@ -1,6 +1,6 @@
 // Комплекс: схема труб по домам, показатели и таблица домов.
 import { api } from '../api.js'
-import { html, mount, fmt, delta, chip, select, monthYear, STATUS_TEXT } from '../ui.js'
+import { html, mount, fmt, delta, chip, select, monthYear, pressureBadge, STATUS_TEXT } from '../ui.js'
 import { barLine, donut } from '../charts.js'
 import { complexMap, complexThumb } from '../scene.js'
 
@@ -103,10 +103,10 @@ export async function render(el, { id, isCurrent }) {
       <div class="card-head"><h2>${chip('buildings', 'violet')} Потребление по домам</h2><span class="hint">Показания домовых счётчиков, без потерь на магистрали комплекса</span></div>
       <div class="table-wrap">
         <table class="tbl">
-          <thead><tr><th>Дом</th><th>Ввод</th><th class="r">Квартир</th><th class="r">Сегодня, м³</th><th class="r">К прошлому месяцу</th><th class="r">За 30 дней, м³</th><th class="r">Расход, м³/ч</th><th>Состояние</th></tr></thead>
+          <thead><tr><th>Дом</th><th>Ввод</th><th class="r">Давление, МПа</th><th class="r">Квартир</th><th class="r">Сегодня, м³</th><th class="r">К прошлому месяцу</th><th class="r">За 30 дней, м³</th><th class="r">Расход, м³/ч</th><th>Состояние</th></tr></thead>
           <tbody>
             ${c.buildings.map((b) => html`<tr class="link" data-href="#/building/${b.id}">
-              <td><a href="#/building/${b.id}"><b>${b.name}</b></a></td><td><span class="dn">DN${b.dn}</span></td><td class="r">${b.households}</td><td class="r">${fmt(b.todayUse, 1)}</td>
+              <td><a href="#/building/${b.id}"><b>${b.name}</b></a></td><td><span class="dn">DN${b.dn}</span></td><td class="r">${pressureBadge(b.pressureStatus, b.pressureMpa)}</td><td class="r">${b.households}</td><td class="r">${fmt(b.todayUse, 1)}</td>
               <td class="r">${delta(b.monthOnMonthPct)}</td><td class="r">${fmt(b.last30Use, 1)}</td><td class="r">${fmt(b.avgFlow, 2)}</td>
               <td><span class="status ${b.meterStatus}">${STATUS_TEXT[b.meterStatus]}</span></td></tr>`)}
           </tbody>

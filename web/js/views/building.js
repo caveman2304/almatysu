@@ -1,6 +1,6 @@
 // Мониторинг дома: разрез по этажам со счётчиками квартир и список квартир.
 import { api } from '../api.js'
-import { money, html, mount, raw, esc, fmt, delta, chip, select, monthYear, STATUS_TEXT } from '../ui.js'
+import { PRESSURE_HINT, money, html, mount, raw, esc, fmt, delta, chip, select, monthYear, STATUS_TEXT } from '../ui.js'
 import { barLine } from '../charts.js'
 import { sceneDefs, buildingThumb } from '../scene.js'
 
@@ -174,7 +174,7 @@ export async function render(el, { id, isCurrent }) {
           <div class="kpi">${chip('home', 'coral')}<div><div class="label">Квартир</div><div class="value num">${b.info.households}</div></div></div>
           <div class="kpi">${chip('drop')}<div><div class="label">За сутки</div><div class="value num">${fmt(t.total, 1)}<small>м³</small></div></div></div>
           <div class="kpi">${chip('flow', 'teal')}<div><div class="label">Пик</div><div class="value num">${fmt(t.peakFlow, 2)}<small>м³/ч</small></div></div></div>
-          <div class="kpi">${chip('gauge', 'violet')}<div><div class="label">Давление</div><div class="value num">${fmt(t.pressureMpa, 2)}<small>МПа</small></div></div></div>
+          <div class="kpi">${chip('gauge', 'violet')}<div><div class="label">Давление</div><div class="value num">${fmt(t.pressureMpa, 2)}<small>МПа</small></div><div class="kpi-sub" title="${PRESSURE_HINT[t.pressureStatus]}">${t.pressureStatus === 'ok' ? 'норма' : t.pressureStatus === 'low' ? 'мало' : 'высокое'}, нужно ${fmt(t.requiredMpa, 2)}</div></div></div>
         </div>
         ${crossSection(b)}
         <div class="map-note"><span><i class="dot" style="background:#8cc8f2"></i>Норма</span><span><i class="dot" style="background:#f2a122"></i>Повышенный расход</span><span><i class="dot" style="background:#d9413f"></i>Нет связи или авария</span><span>Нажмите на квартиру, чтобы найти её в списке</span></div>

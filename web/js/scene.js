@@ -68,11 +68,13 @@ function meterBadge(x, y) {
 }
 
 /** Главная карта: 10 комплексов, магистраль и перемычка. */
+const PRESSURE_FILL = { ok: '#1f7a55', watch: '#8f5700', low: '#c0342f', high: '#5a4bd0' }
+
 export function cityMap(complexes) {
   const W = 760
   const H = 520
   const xs = [80, 230, 380, 530, 680]
-  const rowY = [172, 376]
+  const rowY = [172, 392]
   const midY = 246
   const mainY = 474
   const pos = complexes.map((c, i) => ({ c, cx: xs[i % 5], cy: rowY[Math.floor(i / 5)] }))
@@ -87,15 +89,16 @@ export function cityMap(complexes) {
 
   const items = pos
     .map(({ c, cx, cy }, i) => {
-      const cardY = cy - 108
-      const card = label(cx - 68, cardY, 136, 42, [
+      const cardY = cy - 122
+      const card = label(cx - 68, cardY, 136, 56, [
         { text: c.name, dy: 17, size: 12.500, weight: 800 },
         { text: `${fmt(c.use, 1)} м³`, dy: 34, size: 12, weight: 600, fill: '#5f768b' },
+        { text: `${fmt(c.pressure.avg, 2)} МПа`, dy: 49, size: 11.500, weight: 700, fill: PRESSURE_FILL[c.pressure.status] },
       ])
       const dn = dnPill(cx + 42, cardY + 29, `DN${esc(c.dn)}`)
       const alert = c.alarms > 0 ? `<circle cx="${cx + 68}" cy="${cardY}" r="9" fill="#f2a122" stroke="#fff" stroke-width="2"/><text x="${cx + 68}" y="${cardY + 4}" text-anchor="middle" class="scene-text" font-size="10.500" font-weight="800" fill="#fff">${esc(c.alarms)}</text>` : ''
       const group = `<g transform="translate(${cx} ${cy}) scale(.8) translate(${-cx} ${-cy})">${complexCluster({ cx, cy, seed: i + 1 }).s}</g>`
-      return `<a class="hot" href="#/complex/${esc(c.id)}" aria-label="${esc(c.name)}: ${esc(fmt(c.use, 1))} м³, DN${esc(c.dn)}, тревог: ${esc(c.alarms)}">${group}${card}${dn}${alert}</a>`
+      return `<a class="hot" href="#/complex/${esc(c.id)}" aria-label="${esc(c.name)}: ${esc(fmt(c.use, 1))} м³, давление ${esc(fmt(c.pressure.avg, 2))} МПа, DN${esc(c.dn)}, тревог: ${esc(c.alarms)}">${group}${card}${dn}${alert}</a>`
     })
     .join('')
 

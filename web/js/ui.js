@@ -62,6 +62,18 @@ export function delta(pct, higherIsGood = false) {
 }
 
 export const STATUS_TEXT = { normal: 'Норма', notice: 'Внимание', offline: 'Нет связи', abnormal: 'Авария', attention: 'Требует проверки' }
+// Давление: подпись всегда рядом с цветом, чтобы статус читался и без различения цветов.
+export const PRESSURE_TEXT = { ok: 'норма', watch: 'местами мало', low: 'мало', high: 'высокое' }
+export const PRESSURE_HINT = {
+  ok: 'Напора хватает до верхнего этажа',
+  watch: 'В части домов напора не хватает верхним этажам',
+  low: 'Напора не хватает верхним этажам (норма: 10 м и по 4 м на каждый следующий этаж)',
+  high: 'Выше 0,55 МПа: растут утечки и износ труб',
+}
+export function pressureBadge(status, mpa) {
+  return html`<span class="pm ${status}" title="${PRESSURE_HINT[status]}"><b class="num">${fmt(mpa, 2)}</b>${status === 'ok' ? '' : html` <small>${PRESSURE_TEXT[status]}</small>`}</span>`
+}
+
 export const LEVEL_TEXT = { critical: 'Критичная', general: 'Важная', info: 'Сведения' }
 
 export function alarmTitle(a) {

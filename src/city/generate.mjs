@@ -9,6 +9,23 @@ export const HOUSEHOLD_DN = 20
 const BUILDINGS_PER_COMPLEX = [10, 10, 10, 10, 10, 10, 10, 11, 11, 11]
 const COMPLEX_DN = [150, 150, 200, 150, 160, 150, 125, 150, 125, 100]
 const COMMISSIONED = ['2021-09', '2022-03', '2022-06', '2022-10', '2023-02', '2023-05', '2023-09', '2024-01', '2024-06', '2025-02']
+// Условное размещение комплексов по районам Алматы (координаты и высота над морем приблизительные).
+// Высота задаёт напор: чем выше комплекс, тем ниже давление при той же насосной станции.
+export const COMPLEX_GEO = [
+  { district: 'Алмалинский', lat: 43.2567, lon: 76.9286, elevation: 800 },
+  { district: 'Бостандыкский', lat: 43.2150, lon: 76.9300, elevation: 850 },
+  { district: 'Медеуский', lat: 43.2380, lon: 76.9850, elevation: 930 },
+  { district: 'Ауэзовский', lat: 43.2320, lon: 76.8580, elevation: 740 },
+  { district: 'Алатауский', lat: 43.3000, lon: 76.8500, elevation: 690 },
+  { district: 'Турксибский', lat: 43.3150, lon: 76.9650, elevation: 640 },
+  { district: 'Жетысуский', lat: 43.2850, lon: 76.9250, elevation: 700 },
+  { district: 'Наурызбайский', lat: 43.2050, lon: 76.8000, elevation: 860 },
+  { district: 'Бостандыкский, юг', lat: 43.1950, lon: 76.9150, elevation: 920 },
+  { district: 'Медеуский, предгорья', lat: 43.1780, lon: 76.9450, elevation: 1000 },
+]
+// Давление на вводе в дом (МПа) падает с высотой участка.
+const pressureAt = (elevation) => 0.54 - (elevation - 600) * 0.00045
+
 // Коэффициент по дню недели (0 = воскресенье).
 const WEEK_FACTOR = [1.05, 0.97, 0.96, 0.98, 1.0, 1.03, 1.06]
 
@@ -65,6 +82,7 @@ export function generateCity({ today = new Date(), seed = 20260101 } = {}) {
       const floors = integer(5, 9)
       const unitsPerFloor = integer(2, 4)
       const households = []
+      const pressureMpa = round3(pressureAt(COMPLEX_GEO[ci].elevation) + between(-0.03, 0.03))
 
       for (let floor = 1; floor <= floors; floor++) {
         for (let unit = 1; unit <= unitsPerFloor; unit++) {
@@ -91,8 +109,8 @@ export function generateCity({ today = new Date(), seed = 20260101 } = {}) {
         floors,
         unitsPerFloor,
         dn: buildingMainDn(households.length),
-        pressureMpa: round3(between(0.36, 0.46)),
-        loss: between(1.015, 1.035),
+        pressureMpa,
+        loss: 1 + 0.025 * (pressureMpa / 0.45) ** 1.15 + between(-0.004, 0.004), // утечки растут с давлением
         households,
         series: [],
       }
@@ -106,6 +124,7 @@ export function generateCity({ today = new Date(), seed = 20260101 } = {}) {
       index: ci + 1,
       dn: COMPLEX_DN[ci],
       commissioned: COMMISSIONED[ci],
+      geo: COMPLEX_GEO[ci],
       loss: between(1.01, 1.02),
       buildings,
     }

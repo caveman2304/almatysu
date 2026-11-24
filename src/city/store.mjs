@@ -6,6 +6,19 @@ import { hashString } from './prng.mjs'
 export const DEFAULT_TARIFF = Object.freeze({ water: 100, sewage: 50 })
 const PAY_LAG_DAYS = 3 // оплата приходит через несколько суток после начисления
 
+// Давление: ориентир по нормам для жилых домов — 10 м напора для одноэтажного дома и по 4 м на каждый следующий этаж.
+const MPA_PER_METER = 0.00981
+export const PRESSURE_HIGH_MPA = 0.55 // выше этого растут утечки и износ труб
+export const LEAK_EXPONENT = 1.15 // утечки ~ давление^N1; допущение: диапазон 0,5 (жёсткие трубы) – 1,5 (гибкие), 1,15 как среднее для смешанной сети
+
+export const requiredMpa = (floors) => Math.round((10 + 4 * (floors - 1)) * MPA_PER_METER * 1000) / 1000
+
+function buildingPressure(b) {
+  const required = requiredMpa(b.floors)
+  const status = b.pressureMpa < required ? 'low' : b.pressureMpa > PRESSURE_HIGH_MPA ? 'high' : 'ok'
+  return { pressureMpa: b.pressureMpa, requiredMpa: required, pressureStatus: status }
+}
+
 export const RANGE_DAYS = Object.freeze({ today: 1, '7d': 7, '30d': 30 })
 
 // Типовая суточная кривая водопотребления (24 значения, среднее около 1).
@@ -100,6 +113,24 @@ export class CityStore {
     return round((todayUse / 24) * HOURLY[almatyHour(this.#now())], 1)
   }
 
+  // Давление по комплексу: среднее и число домов, где напора не хватает верхним этажам.
+  #pressure(cx) {
+    const rows = cx.buildings.map(buildingPressure)
+    const ps = rows.map((r) => r.pressureMpa)
+    const low = rows.filter((r) => r.pressureStatus === 'low').length
+    const high = rows.filter((r) => r.pressureStatus === 'high').length
+    const status = low === 0 ? (high > 0 ? 'high' : 'ok') : low / rows.length >= 0.3 ? 'low' : 'watch'
+    return { avg: round(sum(ps) / ps.length, 3), min: Math.min(...ps), max: Math.max(...ps), lowBuildings: low, highBuildings: high, status }
+  }
+
+  // Баланс воды за период: подано в комплекс минус учтено квартирными счётчиками.
+  #balanceRow(cx, n = 30) {
+    const supply = windowTotal(this.#complexSeries(cx), n)
+    const billed = windowTotal(sumSeries(cx.buildings.flatMap((b) => b.households.map((h) => h.daily))), n)
+    const nrw = supply - billed
+    return { supply, billed, nrw, nrwPct: (nrw / supply) * 100 }
+  }
+
   #allHouseholds() {
     return [...this.#byHousehold.values()]
   }
@@ -128,7 +159,17 @@ export class CityStore {
 
     const perComplex = complexes.map((cx) => {
       const series = this.#complexSeries(cx)
-      return { id: cx.id, name: cx.name, dn: cx.dn, use: series[series.length - 1], buildings: cx.buildings.length, households: sum(cx.buildings.map((b) => b.households.length)) }
+      return {
+        id: cx.id,
+        name: cx.name,
+        dn: cx.dn,
+        use: series[series.length - 1],
+        buildings: cx.buildings.length,
+        households: sum(cx.buildings.map((b) => b.households.length)),
+        geo: cx.geo,
+        pressure: this.#pressure(cx),
+        nrwPct: round(this.#balanceRow(cx).nrwPct, 1),
+      }
     })
     const ranked = [...perComplex].sort((a, b) => b.use - a.use)
     const complexUseTotal = sum(perComplex.map((c) => c.use))
@@ -222,6 +263,8 @@ export class CityStore {
         households: households.length,
         mainDn: cx.dn,
         commissioned: cx.commissioned,
+        district: cx.geo.district,
+        pressure: this.#pressure(cx),
       },
       today: {
         use: round(todayUse, 1),
@@ -256,6 +299,7 @@ export class CityStore {
           monthOnMonthPct: changePct(month, monthPrev),
           last30Use: round(month, 1),
           avgFlow: round(today / 24, 2),
+          ...buildingPressure(b),
           meterStatus: b.households.some((h) => h.status !== 'normal') ? 'attention' : 'normal',
         }
       }),
@@ -302,7 +346,7 @@ export class CityStore {
         avgPerHouseholdChangePct: changePct(todayUse / b.households.length, yesterday / b.households.length),
         peakFlow: round(avg * Math.max(...HOURLY), 2),
         minFlow: round(avg * Math.min(...HOURLY), 2),
-        pressureMpa: b.pressureMpa,
+        ...buildingPressure(b),
       },
       billing: { rate, today: Math.round(billedSum(1)), d30: Math.round(billedSum(30)) },
       trend: this.#lastDays(b.series),
@@ -359,6 +403,7 @@ export class CityStore {
           total: round(total, 1),
           changePct: changePct(total, prev),
           perHousehold: round(total / households / n, 3),
+          pressure: this.#pressure(cx),
           series: series.slice(-n).map((v) => round(v, 1)),
         }
       }),
@@ -373,6 +418,34 @@ export class CityStore {
     const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100000
     if (!ok(water) || !ok(sewage) || water + sewage <= 0) throw new StoreError('Тариф: числа от 0 до 100000, сумма больше нуля', 400)
     this.#tariff = { water, sewage }
+  }
+
+  // ---------- Баланс воды ----------
+  // Неучтённая вода (NRW) = подано − учтено счётчиками. Деньги считаем по тарифу на воду без водоотведения: стоки с потерянной воды не начисляются.
+  balance() {
+    const water = this.#tariff.water
+    const rows = this.#city.complexes.map((cx) => {
+      const b = this.#balanceRow(cx)
+      return {
+        id: cx.id,
+        name: cx.name,
+        pressure: this.#pressure(cx),
+        supply: round(b.supply, 1),
+        billed: round(b.billed, 1),
+        nrw: round(b.nrw, 1),
+        nrwPct: round(b.nrwPct, 1),
+        lostRevenue: Math.round(b.nrw * water),
+      }
+    })
+    const supply = sum(rows.map((r) => r.supply))
+    const nrw = sum(rows.map((r) => r.nrw))
+    return {
+      range: '30d',
+      tariffWater: water,
+      leakExponent: LEAK_EXPONENT,
+      total: { supply: round(supply, 1), billed: round(sum(rows.map((r) => r.billed)), 1), nrw: round(nrw, 1), nrwPct: round((nrw / supply) * 100, 1), lostRevenue: sum(rows.map((r) => r.lostRevenue)) },
+      complexes: rows.sort((a, b) => b.nrwPct - a.nrwPct),
+    }
   }
 
   // ---------- Биллинг ----------

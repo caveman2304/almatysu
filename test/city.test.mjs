@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { generateCity, HISTORY_DAYS } from '../src/city/generate.mjs'
-import { CityStore, StoreError } from '../src/city/store.mjs'
+import { CityStore, StoreError, requiredMpa, LEAK_EXPONENT } from '../src/city/store.mjs'
 
 const FIXED_NOW = new Date('2026-11-19T09:00:00Z')
 const makeStore = () => new CityStore(generateCity({ today: FIXED_NOW }), { now: () => FIXED_NOW })
@@ -146,4 +146,43 @@ test('биллинг: приём показания сразу меняет вы
   const id = store.building('cx-01-b01').households[0].id
   store.applyReadings([{ meterId: id, m3: 5 }])
   assert.ok(store.billing().periods.today.billed > before)
+})
+
+test('давление: норма напора растёт с этажностью, у комплексов есть координаты и статус', () => {
+  assert.equal(requiredMpa(1), 0.098)
+  assert.ok(requiredMpa(9) > requiredMpa(5))
+  const o = makeStore().overview()
+  assert.equal(o.complexes.length, 10)
+  for (const c of o.complexes) {
+    assert.ok(c.geo.lat > 43 && c.geo.lat < 43.4 && c.geo.lon > 76.7 && c.geo.lon < 77.1, c.name)
+    assert.ok(c.pressure.avg > 0.3 && c.pressure.avg < 0.6, `${c.name}: ${c.pressure.avg}`)
+    assert.ok(['ok', 'watch', 'low', 'high'].includes(c.pressure.status))
+  }
+  // Высокие участки получают меньше напора, чем низкие.
+  const byElev = [...o.complexes].sort((a, b) => a.geo.elevation - b.geo.elevation)
+  assert.ok(byElev[0].pressure.avg > byElev.at(-1).pressure.avg)
+})
+
+test('дом и комплекс отдают давление по этажности', () => {
+  const store = makeStore()
+  const b = store.building('cx-01-b01')
+  assert.equal(b.today.requiredMpa, requiredMpa(b.info.floors))
+  assert.equal(b.today.pressureStatus, b.today.pressureMpa < b.today.requiredMpa ? 'low' : b.today.pressureMpa > 0.55 ? 'high' : 'ok')
+  const rows = store.complex('cx-01').buildings
+  assert.ok(rows.every((r) => r.pressureMpa > 0 && r.requiredMpa > 0 && r.pressureStatus))
+})
+
+test('баланс воды: подано = учтено + неучтённая, деньги по тарифу на воду', () => {
+  const store = new CityStore(generateCity({ today: FIXED_NOW }), { now: () => FIXED_NOW, tariff: { water: 100, sewage: 50 } })
+  const b = store.balance()
+  assert.equal(b.leakExponent, LEAK_EXPONENT)
+  assert.equal(b.complexes.length, 10)
+  for (const c of b.complexes) {
+    assert.ok(Math.abs(c.supply - c.billed - c.nrw) < 0.2, c.name)
+    assert.ok(c.nrwPct > 0 && c.nrwPct < 20, `${c.name}: ${c.nrwPct}`)
+    assert.ok(Math.abs(c.lostRevenue - c.nrw * 100) < 60)
+  }
+  const pcts = b.complexes.map((c) => c.nrwPct)
+  assert.deepEqual(pcts, [...pcts].sort((a, c) => c - a))
+  assert.ok(Math.abs(b.total.nrw - b.complexes.reduce((s, c) => s + c.nrw, 0)) < 0.5)
 })
