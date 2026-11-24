@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>3D-разрез участка — АлматыСу</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: 3D-сцена слева, панель актива справа; на телефоне панель уходит под сцену. */
+:root {
+  --bg: #eef5fb;
+  --panel: #ffffff;
+  --ink: #12304a;
+  --muted: #5f768b;
+  --line: #dde9f3;
+  --water: #1b84d6;
+  --good: #2b7a4b;
+  --warn: #a8610a;
+  --bad: #b3261e;
+  --scene-bg: #e3f1fb;
+  --font-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-body: "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0e1615;
+    --panel: #162321;
+    --ink: #e5eeeb;
+    --muted: #93a8a3;
+    --line: #2a3b38;
+    --water: #4cc3e0;
+    --good: #5cc487;
+    --warn: #e0a23c;
+    --bad: #f0786f;
+    --scene-bg: #0a1211;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0e1615;
+  --panel: #162321;
+  --ink: #e5eeeb;
+  --muted: #93a8a3;
+  --line: #2a3b38;
+  --water: #4cc3e0;
+  --good: #5cc487;
+  --warn: #e0a23c;
+  --bad: #f0786f;
+  --scene-bg: #0a1211;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font: 14px/1.5 var(--font-body);
+  padding-block: 16px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 14px; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
+h1 { font: 700 22px/1.2 var(--font-display); margin: 0; letter-spacing: -0.01em; text-wrap: balance; }
+.sub { color: var(--muted); margin: 0; }
+.sources { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.src { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; min-width: 0; }
+.src b { font: 600 12px var(--font-display); text-transform: uppercase; letter-spacing: 0.08em; }
+.src .n { font: 500 12px var(--font-mono); color: var(--muted); display: block; margin-top: 2px; }
+.src .rej { color: var(--warn); }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
+.stage { position: relative; height: clamp(360px, 62vh, 640px); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; background: var(--scene-bg); }
+.stage canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.tag { position: absolute; transform: translate(-50%, -140%); background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; font: 500 11px var(--font-mono); white-space: nowrap; }
+.fail { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 20px; margin-top: 10px; align-items: center; }
+.controls label { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.controls input[type="range"] { width: 130px; accent-color: var(--water); }
+button { font: 500 13px var(--font-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; padding: 5px 12px; cursor: pointer; }
+button:hover { border-color: var(--water); }
+button:focus-visible, input:focus-visible { outline: 2px solid var(--water); outline-offset: 2px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 14px; min-width: 0; }
+.panel h2 { font: 700 17px/1.25 var(--font-display); margin: 0 0 2px; }
+.kind { color: var(--muted); font: 500 12px var(--font-mono); margin: 0 0 10px; }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; }
+.chip { font: 500 11px var(--font-mono); border: 1px solid var(--line); border-radius: 3px; padding: 0 6px; color: var(--muted); }
+dl { margin: 0 0 10px; display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; }
+dt { color: var(--muted); }
+dd { margin: 0; font-family: var(--font-mono); font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+.metric { border-top: 1px solid var(--line); padding: 9px 0 2px; }
+.metric .row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+.metric .val { font: 500 20px var(--font-mono); font-variant-numeric: tabular-nums; }
+.metric .meta { color: var(--muted); font-size: 12px; }
+.pill { font: 600 11px var(--font-mono); border-radius: 3px; padding: 0 6px; color: var(--warn); border: 1px solid var(--warn); margin-left: 6px; }
+svg.spark { display: block; width: 100%; height: 30px; margin-top: 4px; }
+.note { color: var(--muted); font-size: 12px; margin: 0; }
+@media (max-width: 860px) { .layout { grid-template-columns: minmax(0, 1fr); } }
+.embed header { display: none; }
+.embed body, body.embed { padding-block: 8px; }
+</style></head><body>
+
+<div class="wrap">
+  <header>
+    <h1>Гидромодель АлматыСу</h1>
+    <p class="sub">Демо: здание, слои грунта и водопровод под землёй. Данные четырёх систем в одной модели.</p>
+  </header>
+
+  <section class="sources" id="sources" aria-label="Источники данных"></section>
+
+  <div class="layout">
+    <div>
+      <div class="stage" id="stage">
+        <div class="labels" id="labels"></div>
+      </div>
+      <div class="controls">
+        <label for="cut">Разрез <input id="cut" type="range" min="-30" max="30" step="0.5" value="-3"></label>
+        <label for="soilOpacity">Грунт <input id="soilOpacity" type="range" min="5" max="90" step="1" value="35"></label>
+        <label for="pipeScale">Трубы ×<span id="pipeScaleVal">3</span> <input id="pipeScale" type="range" min="1" max="6" step="0.5" value="3"></label>
+        <button type="button" id="viewOverview">Общий вид</button>
+        <button type="button" id="viewSide">Вид сбоку</button>
+      </div>
+      <p class="note" style="margin-top:8px">Трубы показаны крупнее реального масштаба, чтобы их было видно на фоне 100 метров грунта. Нажмите на объект, чтобы увидеть данные из всех систем.</p>
+    </div>
+    <aside class="panel" id="info" aria-live="polite"></aside>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="/js/underground.js"></script>
+</body></html>

@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>АлматыСу — умное управление водой</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap">
+  <link rel="stylesheet" href="/css/app.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#/" aria-label="АлматыСу, на главную">
+      <svg viewBox="0 0 32 40" width="26" height="32" aria-hidden="true"><defs><linearGradient id="dropg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5cc8ff"/><stop offset="1" stop-color="#1b7fd6"/></linearGradient></defs><path d="M16 2C9 11 3 17 3 25a13 13 0 0 0 26 0C29 17 23 11 16 2z" fill="url(#dropg)"/><path d="M10 25a6 6 0 0 0 6 6" stroke="#fff" stroke-width="2.4" stroke-linecap="round" fill="none" opacity=".85"/></svg>
+      <span class="brand-text"><b>АлматыСу</b><small>Умное управление водой</small></span>
+    </a>
+    <nav class="nav" id="nav" aria-label="Разделы"></nav>
+    <div class="topbar-right">
+      <span class="pill-demo" title="Данные сгенерированы для демонстрации. Реальные системы подключаются через API.">Демо-данные</span>
+      <div class="clock"><b id="clock-time">--:--</b><small id="clock-date"></small></div>
+    </div>
+  </header>
+
+  <main id="view" class="view" tabindex="-1"></main>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
