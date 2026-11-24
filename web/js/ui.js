@@ -33,6 +33,12 @@ export function fmt(n, digits = 0) {
   return Number(n).toLocaleString('ru-RU', { minimumFractionDigits: digits, maximumFractionDigits: digits })
 }
 
+// Деньги: крупные суммы в миллионах, чтобы не плодить длинные числа.
+export function money(n) {
+  if (n === null || n === undefined || Number.isNaN(n)) return '—'
+  return Math.abs(n) >= 1e6 ? `${fmt(n / 1e6, 2)} млн ₸` : `${fmt(n)} ₸`
+}
+
 export function dayLabel(iso) {
   return `${iso.slice(8, 10)}.${iso.slice(5, 7)}`
 }
@@ -47,11 +53,12 @@ export function timeShort(iso) {
 }
 
 // Расход воды: снижение — хорошо (зелёный), рост — повод присмотреться (янтарный).
-export function delta(pct) {
+// Для денег рост — хорошо: higherIsGood красит рост зелёным.
+export function delta(pct, higherIsGood = false) {
   if (pct === null || pct === undefined) return raw('')
   if (Math.abs(pct) < 0.05) return html`<span class="delta flat">0,0%</span>`
   const down = pct < 0
-  return html`<span class="delta ${down ? 'down' : 'up'}">${down ? '▼' : '▲'} ${fmt(Math.abs(pct), 1)}%</span>`
+  return html`<span class="delta ${down === higherIsGood ? 'up' : 'down'}">${down ? '▼' : '▲'} ${fmt(Math.abs(pct), 1)}%</span>`
 }
 
 export const STATUS_TEXT = { normal: 'Норма', notice: 'Внимание', offline: 'Нет связи', abnormal: 'Авария', attention: 'Требует проверки' }
@@ -85,6 +92,7 @@ const ICONS = {
   refresh: 'M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6',
   gear: 'M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19 12l2-1-1-3-2 .5-1.5-1.5.5-2-3-1-1 2h-2l-1-2-3 1 .5 2L6 8.500 4 8l-1 3 2 1v2l-2 1 1 3 2-.5L7.500 19l-.5 2 3 1 1-2h2l1 2 3-1-.5-2 1.500-1.500 2 .5 1-3-2-1z',
   cube: 'M12 3l8 4.500v9L12 21l-8-4.500v-9zM12 12l8-4.500M12 12v9M12 12L4 7.500',
+  coin: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM14.500 9.500c-.5-1-1.500-1.500-2.500-1.500-1.400 0-2.500.8-2.500 2s1 1.700 2.500 2 2.500.8 2.500 2-1.100 2-2.500 2c-1 0-2-.5-2.500-1.500M12 6.500V8M12 16v1.500',
   chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-3',
 }
 

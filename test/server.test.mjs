@@ -141,3 +141,12 @@ test('битый URL-адрес даёт 400, а не 500', async () => {
     assert.equal((await fetch(`${base}/api/complexes/%`)).status, 400)
   })
 })
+
+test('GET /api/billing отдаёт периоды, график и комплексы; тариф берётся из настроек', async () => {
+  await withServer({ tariff: { water: 80, sewage: 20 } }, async (base) => {
+    const b = await (await fetch(`${base}/api/billing`)).json()
+    assert.equal(b.tariff.total, 100)
+    assert.equal(b.byComplex['7d'].length, 10)
+    assert.ok(b.periods.today.billed > 0)
+  })
+})

@@ -15,6 +15,7 @@ const ENDPOINTS = [
   ['GET', '/api/complexes/:id?range=7d|30d', 'Комплекс: показатели, дома, динамика'],
   ['GET', '/api/buildings/:id', 'Дом: квартиры, давление, динамика'],
   ['GET', '/api/meters?status=&complex=&q=&limit=&offset=', 'Список счётчиков с фильтрами'],
+  ['GET', '/api/billing', 'Начислено и оплачено за день, 7 и 30 дней, по комплексам'],
   ['GET', '/api/alarms', 'Тревоги'],
   ['GET', '/api/statistics?range=7d|30d', 'Сравнение комплексов'],
   ['GET', '/api/snapshot', 'Единый снимок хаба (ГИС, SCADA, биллинг, лаборатория)'],

@@ -123,3 +123,27 @@ test('дом с повышенным расходом в квартире пом
   const row = store.complex('cx-01').buildings.find((b) => b.id === 'cx-01-b01')
   assert.equal(row.meterStatus, 'attention')
 })
+
+test('биллинг: начислено = объём × тариф, периоды сходятся с таблицей комплексов и графиком', () => {
+  const store = new CityStore(generateCity({ today: FIXED_NOW }), { now: () => FIXED_NOW, tariff: { water: 100, sewage: 50 } })
+  const b = store.billing()
+  assert.equal(b.tariff.total, 150)
+  for (const key of ['today', '7d', '30d']) {
+    const p = b.periods[key]
+    assert.ok(Math.abs(p.billed - p.volume * 150) < 150, `${key}: ${p.billed} vs ${p.volume * 150}`)
+    const sum = b.byComplex[key].reduce((s, c) => s + c.billed, 0)
+    assert.ok(Math.abs(sum - p.billed) <= 10, `${key}: сумма комплексов ${sum} против ${p.billed}`)
+    assert.ok(p.collectionPct > 80 && p.collectionPct < 105)
+  }
+  assert.equal(b.periods.today.billed, b.series.billed.at(-1))
+  assert.equal(b.series.days.length, 30)
+  assert.ok(b.periods['30d'].billed > b.periods['7d'].billed * 3)
+})
+
+test('биллинг: приём показания сразу меняет выручку за сегодня', () => {
+  const store = makeStore()
+  const before = store.billing().periods.today.billed
+  const id = store.building('cx-01-b01').households[0].id
+  store.applyReadings([{ meterId: id, m3: 5 }])
+  assert.ok(store.billing().periods.today.billed > before)
+})

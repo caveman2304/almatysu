@@ -2,6 +2,10 @@
 import { CITY_LOSS_FACTOR, HOUSEHOLD_DN, MAIN_DN, PEOPLE_PER_HOUSEHOLD, isoDate, meterStatus, sumDay } from './generate.mjs'
 import { hashString } from './prng.mjs'
 
+// Условный тариф для демо (₸ за м³). Настоящий тариф задаётся через TARIFF_WATER и TARIFF_SEWAGE.
+export const DEFAULT_TARIFF = Object.freeze({ water: 100, sewage: 50 })
+const PAY_LAG_DAYS = 3 // оплата приходит через несколько суток после начисления
+
 export const RANGE_DAYS = Object.freeze({ today: 1, '7d': 7, '30d': 30 })
 
 // Типовая суточная кривая водопотребления (24 значения, среднее около 1).
@@ -43,10 +47,12 @@ export class CityStore {
   #city
   #now
   #byHousehold = new Map()
+  #tariff
 
-  constructor(city, { now = () => new Date() } = {}) {
+  constructor(city, { now = () => new Date(), tariff = DEFAULT_TARIFF } = {}) {
     this.#city = city
     this.#now = now
+    this.#tariff = tariff
     for (const cx of city.complexes) {
       for (const b of cx.buildings) {
         for (const h of b.households) this.#byHousehold.set(h.id, { household: h, building: b, complex: cx })
@@ -352,6 +358,53 @@ export class CityStore {
           series: series.slice(-n).map((v) => round(v, 1)),
         }
       }),
+    }
+  }
+
+  // ---------- Биллинг ----------
+  // Начислено = объём по квартирным счётчикам × тариф. Оплата идёт с задержкой и в доле, характерной для комплекса.
+  billing() {
+    const rate = this.#tariff.water + this.#tariff.sewage
+    const per = this.#city.complexes.map((cx) => {
+      const volume = sumSeries(cx.buildings.flatMap((b) => b.households.map((h) => h.daily)))
+      const billed = volume.map((v) => v * rate)
+      const collection = 0.93 + (hashString(cx.id) % 600) / 10000
+      const paid = billed.map((_, i) => billed[Math.max(0, i - PAY_LAG_DAYS)] * collection)
+      return { id: cx.id, name: cx.name, volume, billed, paid }
+    })
+    const all = { volume: sumSeries(per.map((p) => p.volume)), billed: sumSeries(per.map((p) => p.billed)), paid: sumSeries(per.map((p) => p.paid)) }
+
+    const window = (s, n) => ({
+      volume: windowTotal(s.volume, n),
+      billed: windowTotal(s.billed, n),
+      paid: windowTotal(s.paid, n),
+      billedPrev: windowTotal(s.billed, n, 1),
+      paidPrev: windowTotal(s.paid, n, 1),
+    })
+    const row = (w) => ({
+      volume: round(w.volume, 1),
+      billed: Math.round(w.billed),
+      paid: Math.round(w.paid),
+      billedChangePct: changePct(w.billed, w.billedPrev),
+      paidChangePct: changePct(w.paid, w.paidPrev),
+      collectionPct: round((w.paid / w.billed) * 100, 1),
+    })
+
+    const periods = {}
+    const byComplex = {}
+    for (const [key, n] of Object.entries(RANGE_DAYS)) {
+      periods[key] = row(window(all, n))
+      const total = windowTotal(all.billed, n)
+      byComplex[key] = per.map((p) => {
+        const w = window(p, n)
+        return { id: p.id, name: p.name, ...row(w), share: round((w.billed / total) * 100, 1) }
+      })
+    }
+    return {
+      tariff: { water: this.#tariff.water, sewage: this.#tariff.sewage, total: rate, currency: 'KZT' },
+      periods,
+      series: { days: this.days.slice(-30), billed: all.billed.slice(-30).map(Math.round), paid: all.paid.slice(-30).map(Math.round) },
+      byComplex,
     }
   }
 

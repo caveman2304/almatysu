@@ -1,6 +1,6 @@
 // Главная: сводка по городу, карта сети, динамика, тревоги.
 import { api } from '../api.js'
-import { html, mount, fmt, delta, chip, icon, select, alarmTitle, alarmPlace, timeShort } from '../ui.js'
+import { html, mount, fmt, money, delta, chip, icon, select, alarmTitle, alarmPlace, timeShort } from '../ui.js'
 import { barLine, donut, PALETTE } from '../charts.js'
 import { cityMap } from '../scene.js'
 
@@ -24,7 +24,7 @@ function usageCard(u) {
 }
 
 export async function render(el, { isCurrent }) {
-  const o = await api('/overview')
+  const [o, bill] = await Promise.all([api('/overview'), api('/billing')])
   if (!isCurrent()) return
   const k = o.kpis
   const s = o.supply
@@ -72,6 +72,13 @@ export async function render(el, { isCurrent }) {
 
       <div class="col-right stack">
         <section class="card" id="usage">${usageCard(o.usage)}</section>
+        <section class="card">
+          <div class="card-head"><h2>${chip('coin', 'sun')} Выручка</h2><a class="link-more" href="#/billing">Подробнее</a></div>
+          <div class="list-rows">
+            ${[['today', 'За сутки'], ['7d', 'За 7 дней'], ['30d', 'За 30 дней']].map(([key, label]) => html`<div class="row-item"><div class="grow"><div class="t">${label}</div><div class="v num">${money(bill.periods[key].billed)}</div></div>${delta(bill.periods[key].billedChangePct, true)}</div>`)}
+          </div>
+          <p class="hint" style="margin-top:6px">Начислено по счётчикам, тариф ${fmt(bill.tariff.total)} ₸/м³.</p>
+        </section>
         <section class="card">
           <div class="card-head"><h2>${chip('bell', 'coral')} Тревоги</h2><a class="link-more" href="#/alarms">Все</a></div>
           <div class="alarm-tiles">

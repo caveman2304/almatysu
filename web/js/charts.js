@@ -21,16 +21,16 @@ export function niceScale(min, max, count = 4) {
  * Столбцы (левая ось, от нуля) и линия (правая ось) по датам.
  * bars и line — массивы чисел одной длины с days.
  */
-export function barLine({ days, bars, line, barName, lineName, barDigits = 0, lineDigits = 1, height = 220, width = 640 }) {
+export function barLine({ days, bars, line, barName, lineName, barDigits = 0, lineDigits = 1, height = 220, width = 640, lineOnLeft = false }) {
   const W = width
   const H = height
-  const pad = { l: 52, r: line ? 48 : 12, t: 14, b: 26 }
+  const pad = { l: 52, r: line && !lineOnLeft ? 48 : 12, t: 14, b: 26 }
   const iw = W - pad.l - pad.r
   const ih = H - pad.t - pad.b
-  const left = niceScale(0, Math.max(...bars) * 1.05)
-  const right = line ? niceScale(Math.min(...line) * 0.97, Math.max(...line) * 1.03) : null
+  const left = niceScale(0, Math.max(...bars, ...(lineOnLeft ? line : [])) * 1.05)
+  const right = line && !lineOnLeft ? niceScale(Math.min(...line) * 0.97, Math.max(...line) * 1.03) : null
   const yL = (v) => pad.t + ih - ((v - left.lo) / (left.hi - left.lo)) * ih
-  const yR = (v) => pad.t + ih - ((v - right.lo) / (right.hi - right.lo)) * ih
+  const yR = lineOnLeft ? yL : (v) => pad.t + ih - ((v - right.lo) / (right.hi - right.lo)) * ih
   const slot = iw / days.length
   const bw = Math.min(46, slot * 0.58)
 
@@ -52,7 +52,8 @@ export function barLine({ days, bars, line, barName, lineName, barDigits = 0, li
     ? `<polyline points="${pts.map((p) => p.map((n) => n.toFixed(1)).join(',')).join(' ')}" fill="none" stroke="#12a594" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"/>` +
       pts.map((p, i) => `<circle cx="${p[0]}" cy="${p[1]}" r="4" fill="#fff" stroke="#12a594" stroke-width="2.2"><title>${esc(dayLabel(days[i]))}: ${esc(fmt(line[i], lineDigits))} ${esc(lineName ?? '')}</title></circle>`).join('')
     : ''
-  const labels = days.map((d, i) => `<text x="${pad.l + slot * i + slot / 2}" y="${H - 6}" text-anchor="middle">${esc(dayLabel(d))}</text>`).join('')
+  const step = Math.ceil(days.length / 12) // на длинных рядах подписываем не каждый день
+  const labels = days.map((d, i) => (i % step ? '' : `<text x="${pad.l + slot * i + slot / 2}" y="${H - 6}" text-anchor="middle">${esc(dayLabel(d))}</text>`)).join('')
 
   return html`<div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${barName ?? 'График'}"><defs><linearGradient id="barg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc8ff"/><stop offset="1" stop-color="#1b84d6"/></linearGradient></defs>${raw(grid + rightTicks + barsSvg + lineSvg + labels)}</svg></div>`
 }

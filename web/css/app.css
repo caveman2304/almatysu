@@ -271,3 +271,8 @@ pre { background: #f1f7fc; border: 1px solid var(--line); border-radius: 12px; p
 }
 @media (max-width: 420px) { .kpis { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 520px) { .view { padding-top: 12px; } .page-title { font-size: 20px; } }
+
+/* Финансы */
+.period-grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
+.period-grid .big { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; margin: 4px 0; overflow-wrap: anywhere; }
+@media (max-width: 900px) { .period-grid { grid-template-columns: minmax(0, 1fr); } }

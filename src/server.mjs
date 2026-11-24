@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { extname, join, normalize, sep } from 'node:path'
 import { createDemoHub } from './sample.mjs'
 import { generateCity } from './city/generate.mjs'
-import { CityStore, StoreError } from './city/store.mjs'
+import { CityStore, DEFAULT_TARIFF, StoreError } from './city/store.mjs'
 
 const MAX_BODY_BYTES = 1_000_000
 const MAX_BATCH = 5000
@@ -122,6 +122,7 @@ export function createApp({ hub, store, ingestToken, corsOrigin } = {}) {
     if (get && a === 'complexes' && b) return sendJson(res, 200, store.complex(decode(b), q.get('range') ?? '7d'), cors)
     if (get && a === 'buildings' && !b) return sendJson(res, 200, store.buildingList(), cors)
     if (get && a === 'buildings' && b) return sendJson(res, 200, store.building(decode(b)), cors)
+    if (get && a === 'billing' && !b) return sendJson(res, 200, store.billing(), cors)
     if (get && a === 'alarms' && !b) return sendJson(res, 200, store.alarms(), cors)
     if (get && a === 'statistics' && !b) return sendJson(res, 200, store.statistics(q.get('range') ?? '30d'), cors)
     if (get && a === 'meters' && !b) {
@@ -175,12 +176,21 @@ export function createApp({ hub, store, ingestToken, corsOrigin } = {}) {
   return server
 }
 
-export function createDemoApp(options = {}) {
-  return createApp({ hub: createDemoHub(), store: new CityStore(generateCity()), ...options })
+export function createDemoApp({ tariff, ...options } = {}) {
+  return createApp({ hub: createDemoHub(), store: new CityStore(generateCity(), { tariff }), ...options })
+}
+
+// Тариф из окружения: положительные числа, иначе сервер не стартует с неверной ценой.
+function tariffFromEnv(env) {
+  if (env.TARIFF_WATER === undefined && env.TARIFF_SEWAGE === undefined) return undefined
+  const water = Number(env.TARIFF_WATER ?? DEFAULT_TARIFF.water)
+  const sewage = Number(env.TARIFF_SEWAGE ?? DEFAULT_TARIFF.sewage)
+  if (![water, sewage].every((n) => Number.isFinite(n) && n >= 0)) throw new Error('TARIFF_WATER и TARIFF_SEWAGE должны быть числами не меньше нуля')
+  return { water, sewage }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   const port = Number(process.env.PORT ?? 8080)
-  const app = createDemoApp({ ingestToken: process.env.INGEST_TOKEN, corsOrigin: process.env.CORS_ORIGIN })
+  const app = createDemoApp({ ingestToken: process.env.INGEST_TOKEN, corsOrigin: process.env.CORS_ORIGIN, tariff: tariffFromEnv(process.env) })
   app.listen(port, () => console.log(`АлматыСу: http://localhost:${port}`))
 }
