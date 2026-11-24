@@ -281,6 +281,8 @@ export class CityStore {
     const todayUse = b.series[b.series.length - 1]
     const yesterday = b.series[b.series.length - 2]
     const avg = todayUse / 24
+    const rate = this.#tariff.water + this.#tariff.sewage
+    const billedSum = (days) => b.households.reduce((s, h) => s + h.daily.slice(-days).reduce((a, v) => a + v, 0), 0) * rate
 
     return {
       info: {
@@ -302,6 +304,7 @@ export class CityStore {
         minFlow: round(avg * Math.min(...HOURLY), 2),
         pressureMpa: b.pressureMpa,
       },
+      billing: { rate, today: Math.round(billedSum(1)), d30: Math.round(billedSum(30)) },
       trend: this.#lastDays(b.series),
       meterStatus: this.#meterCounts(b.households),
       households: b.households.map((h) => ({
@@ -311,6 +314,7 @@ export class CityStore {
         unit: h.unit,
         dn: h.dn,
         todayUse: round(h.daily[h.daily.length - 1], 2),
+        billedToday: Math.round(h.daily[h.daily.length - 1] * rate),
         status: h.status,
       })),
       siblings: cx.buildings.map((x) => ({ id: x.id, name: x.name })),
@@ -359,6 +363,16 @@ export class CityStore {
         }
       }),
     }
+  }
+
+  get tariff() {
+    return { water: this.#tariff.water, sewage: this.#tariff.sewage }
+  }
+
+  setTariff({ water, sewage }) {
+    const ok = (n) => typeof n === 'number' && Number.isFinite(n) && n >= 0 && n <= 100000
+    if (!ok(water) || !ok(sewage) || water + sewage <= 0) throw new StoreError('Тариф: числа от 0 до 100000, сумма больше нуля', 400)
+    this.#tariff = { water, sewage }
   }
 
   // ---------- Биллинг ----------

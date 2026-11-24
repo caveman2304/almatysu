@@ -7,7 +7,7 @@ export class ApiError extends Error {
   }
 }
 
-export async function api(path, params = {}) {
+async function request(method, path, { params = {}, body } = {}) {
   const query = new URLSearchParams()
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') query.set(k, v)
@@ -15,13 +15,22 @@ export async function api(path, params = {}) {
   const qs = query.toString()
   let res
   try {
-    res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, { headers: { accept: 'application/json' } })
+    res = await fetch(`/api${path}${qs ? `?${qs}` : ''}`, {
+      method,
+      headers: { accept: 'application/json' },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
   } catch {
     throw new ApiError('Нет связи с сервером. Проверьте подключение и обновите страницу.', 0)
   }
   if (!res.ok) {
-    const body = await res.json().catch(() => ({}))
-    throw new ApiError(body.error ?? `Ошибка сервера (${res.status})`, res.status)
+    const data = await res.json().catch(() => ({}))
+    // Сессия истекла: главный модуль покажет вход. Для самого входа 401 — это неверный пароль.
+    if (res.status === 401 && !path.startsWith('/auth/login')) window.dispatchEvent(new Event('auth:expired'))
+    throw new ApiError(data.error ?? `Ошибка сервера (${res.status})`, res.status)
   }
   return res.json()
 }
+
+export const api = (path, params) => request('GET', path, { params })
+export const send = (method, path, body) => request(method, path, { body: body ?? {} })

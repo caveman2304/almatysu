@@ -1,5 +1,6 @@
 // Точка входа: меню, маршрутизация по hash, загрузка экранов и часы.
 import { html, mount, icon } from './ui.js'
+import { send } from './api.js'
 
 const NAV = [
   { href: '#/', label: 'Главная', match: /^#\/?$/ },
@@ -11,6 +12,7 @@ const NAV = [
   { href: '#/alarms', label: 'Тревоги', match: /^#\/alarms/ },
   { href: '#/underground', label: '3D-разрез', match: /^#\/underground/ },
   { href: '#/settings', label: 'Настройки', match: /^#\/settings/ },
+  { href: '#/admin', label: 'Админка', match: /^#\/admin/, admin: true },
 ]
 
 // Ключи маршрутов — это имена модулей в views/.
@@ -24,20 +26,27 @@ const ROUTES = [
   { re: /^#\/alarms$/, view: 'alarms' },
   { re: /^#\/underground$/, view: 'underground' },
   { re: /^#\/settings$/, view: 'settings' },
+  { re: /^#\/admin$/, view: 'admin' },
 ]
 
 const viewEl = document.getElementById('view')
 const navEl = document.getElementById('nav')
 let renderToken = 0
 let cleanup = null
+let session = null // { name, role } или null, пока не вошли
 
 function paintNav(hash) {
-  mount(navEl, html`${NAV.map((n) => html`<a href="${n.href}" ${n.match.test(hash) ? html`aria-current="page"` : ''}>${n.label}</a>`)}`)
+  mount(navEl, html`${NAV.filter((n) => session && (!n.admin || session.role === 'admin')).map((n) => html`<a href="${n.href}" ${n.match.test(hash) ? html`aria-current="page"` : ''}>${n.label}</a>`)}`)
 }
 
 function showState(kind, message) {
   mount(viewEl, html`<div class="card state ${kind}" role="${kind === 'error' ? 'alert' : 'status'}">${message}${kind === 'error' ? html`<p style="margin-top:12px"><button class="btn primary" id="retry">${icon('refresh', 16)} Повторить</button></p>` : ''}</div>`)
   document.getElementById('retry')?.addEventListener('click', route)
+}
+
+function paintWho() {
+  document.getElementById('who').hidden = !session
+  document.getElementById('who-name').textContent = session?.name ?? ''
 }
 
 async function route() {
@@ -48,6 +57,17 @@ async function route() {
     cleanup = null
   }
   paintNav(hash)
+  paintWho()
+  if (!session) {
+    const { renderLogin } = await import('./views/login.js')
+    const host = document.createElement('div')
+    renderLogin(host, (s) => {
+      session = s
+      route()
+    })
+    if (token === renderToken) viewEl.replaceChildren(host)
+    return
+  }
 
   const match = ROUTES.map((r) => ({ r, m: hash.match(r.re) })).find((x) => x.m)
   if (!match) {
@@ -59,7 +79,7 @@ async function route() {
   try {
     const mod = await import(`./views/${match.r.view}.js`)
     const host = document.createElement('div') // слушатели экрана умирают вместе с host
-    const result = await mod.render(host, { id: match.m[1] ?? null, isCurrent: () => token === renderToken })
+    const result = await mod.render(host, { id: match.m[1] ?? null, isCurrent: () => token === renderToken, session })
     if (token !== renderToken) {
       result?.cleanup?.()
       return
@@ -82,6 +102,20 @@ function tickClock() {
 }
 
 window.addEventListener('hashchange', route)
+window.addEventListener('auth:expired', () => {
+  session = null
+  route()
+})
+document.getElementById('logout').addEventListener('click', async () => {
+  await send('POST', '/auth/logout').catch(() => {})
+  session = null
+  location.hash = '#/'
+  route()
+})
 tickClock()
 setInterval(tickClock, 15_000)
-route()
+// Узнаём, есть ли живая сессия, и только потом рисуем экран.
+fetch('/api/auth/me').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((s) => {
+  session = s
+  route()
+})

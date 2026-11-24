@@ -276,3 +276,22 @@ pre { background: #f1f7fc; border: 1px solid var(--line); border-radius: 12px; p
 .period-grid { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: 16px; }
 .period-grid .big { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.2; margin: 4px 0; overflow-wrap: anywhere; }
 @media (max-width: 900px) { .period-grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* Вход и админка */
+.field { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--muted); min-width: 0; }
+.field input { appearance: none; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 12px; min-height: 40px; font-weight: 600; color: var(--ink, inherit); min-width: 0; }
+.field input:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.admin-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
+.admin-form h3 { flex-basis: 100%; margin: 0; font-size: 14px; }
+.admin-form[hidden], .state[hidden] { display: none; }
+.login-wrap { min-height: 70vh; display: grid; place-items: center; }
+.login-card { width: min(380px, 100%); display: grid; gap: 14px; padding: 24px; }
+.login-brand { display: flex; align-items: center; gap: 12px; }
+.login-brand h1 { margin: 0; font-size: 26px; }
+.who { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.who .btn { min-height: 30px; padding: 3px 10px; font-size: 12px; }
+@media (max-width: 700px) { .who b { display: none; } }
+tfoot td { font-weight: 800; border-top: 2px solid var(--line); }
+.tbl-scroll .tbl th, .tbl-scroll .tbl td { padding-left: 8px; padding-right: 8px; }
+.tbl-scroll .tbl { font-size: 13px; } .tbl-scroll .status { white-space: nowrap; gap: 5px; }
+.tbl-scroll .tbl th, .tbl-scroll .tbl td { padding-left: 5px; padding-right: 5px; }

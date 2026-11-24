@@ -8,6 +8,7 @@ import { extname, join, normalize, sep } from 'node:path'
 import { createDemoHub } from './sample.mjs'
 import { generateCity } from './city/generate.mjs'
 import { CityStore, DEFAULT_TARIFF, StoreError } from './city/store.mjs'
+import { Auth, SESSION_TTL_MS } from './auth.mjs'
 
 const MAX_BODY_BYTES = 1_000_000
 const MAX_BATCH = 5000
@@ -80,6 +81,10 @@ function summarize({ accepted, rejected }) {
   return { accepted, rejectedTotal: rejected.length, rejected: rejected.slice(0, 20).map((r, i) => ({ index: i, reason: r.reason })) }
 }
 
+function sidFrom(req) {
+  return /(?:^|;\s*)sid=([0-9a-f]{64})/.exec(req.headers.cookie ?? '')?.[1]
+}
+
 function intParam(value, fallback, { min = 0, max = 500 } = {}) {
   if (value === null || value === undefined || value === '') return fallback
   const n = Number(value)
@@ -106,8 +111,56 @@ async function serveStatic(pathname, res) {
   }
 }
 
-export function createApp({ hub, store, ingestToken, corsOrigin } = {}) {
+export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth() } = {}) {
   const cors = corsOrigin ? { 'access-control-allow-origin': corsOrigin } : {}
+
+  const cookie = (req, value, maxAge) =>
+    `sid=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAge}${req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : ''}`
+
+  async function handleAuth(req, res, action) {
+    if (req.method === 'POST' && action === 'login') {
+      const body = await readJson(req)
+      const token = auth.login(body?.username ?? '', body?.password ?? '', req.socket.remoteAddress)
+      return sendJson(res, 200, auth.session(token), { 'set-cookie': cookie(req, token, SESSION_TTL_MS / 1000) })
+    }
+    if (req.method === 'POST' && action === 'logout') {
+      auth.logout(sidFrom(req))
+      return sendJson(res, 200, { ok: true }, { 'set-cookie': cookie(req, '', 0) })
+    }
+    if (req.method === 'GET' && action === 'me') {
+      const session = auth.session(sidFrom(req))
+      return session ? sendJson(res, 200, session) : sendJson(res, 401, { error: 'Требуется вход' })
+    }
+    return sendJson(res, 404, { error: 'Не найдено' })
+  }
+
+  async function handleAdmin(req, res, [what, name, sub], session) {
+    if (what === 'users' && !name) {
+      if (req.method === 'GET') return sendJson(res, 200, auth.listUsers())
+      if (req.method === 'POST') {
+        const body = await readJson(req)
+        auth.createUser(body?.username, body?.password, body?.role)
+        return sendJson(res, 201, auth.listUsers())
+      }
+    }
+    if (what === 'users' && name && sub === 'password' && req.method === 'PUT') {
+      auth.setPassword(decode(name), (await readJson(req))?.password)
+      return sendJson(res, 200, { ok: true })
+    }
+    if (what === 'users' && name && !sub && req.method === 'DELETE') {
+      auth.deleteUser(decode(name), session.name)
+      return sendJson(res, 200, auth.listUsers())
+    }
+    if (what === 'tariff' && !name) {
+      if (req.method === 'GET') return sendJson(res, 200, store.tariff)
+      if (req.method === 'PUT') {
+        const body = await readJson(req)
+        store.setTariff({ water: body?.water, sewage: body?.sewage })
+        return sendJson(res, 200, store.tariff)
+      }
+    }
+    return sendJson(res, 404, { error: 'Не найдено' })
+  }
 
   async function handleApi(req, res, url) {
     const parts = url.pathname.split('/').filter(Boolean).slice(1) // без «api»
@@ -115,7 +168,27 @@ export function createApp({ hub, store, ingestToken, corsOrigin } = {}) {
     const get = req.method === 'GET'
     const [a, b] = parts
 
+    if (a === 'auth') return handleAuth(req, res, b)
     if (get && a === 'health' && !b) return sendJson(res, 200, { ok: true, demo: true, today: store.today }, cors)
+    if (req.method === 'POST' && a === 'ingest' && b) {
+      if (!ingestToken) return sendJson(res, 503, { error: 'Приём данных отключён: токен не настроен' })
+      if (!tokenMatches(req.headers.authorization, ingestToken)) return sendJson(res, 401, { error: 'Нет доступа' })
+      const body = await readJson(req)
+      if (!Array.isArray(body)) throw new StoreError('Ожидается JSON-массив записей', 400)
+      if (body.length > MAX_BATCH) throw new StoreError(`Не больше ${MAX_BATCH} записей за запрос`, 413)
+      if (!body.every((x) => x && typeof x === 'object')) throw new StoreError('Каждая запись должна быть объектом', 400)
+      if (b === 'meters') return sendJson(res, 200, summarize(store.applyReadings(body)))
+      if (!HUB_SOURCES.includes(b)) throw new StoreError(`Неизвестный источник: ${b}`, 404)
+      return sendJson(res, 200, summarize(hub.ingest(b, body)))
+    }
+
+    const session = auth.session(sidFrom(req))
+    if (!session) return sendJson(res, 401, { error: 'Требуется вход' })
+    if (a === 'admin') {
+      if (session.role !== 'admin') return sendJson(res, 403, { error: 'Нужны права администратора' })
+      return handleAdmin(req, res, parts.slice(1), session)
+    }
+
     if (get && a === 'snapshot' && !b) return sendJson(res, 200, hub.snapshot(), cors)
     if (get && a === 'overview' && !b) return sendJson(res, 200, store.overview(q.get('range') ?? 'today'), cors)
     if (get && a === 'complexes' && !b) return sendJson(res, 200, store.complexList(), cors)
@@ -140,18 +213,6 @@ export function createApp({ hub, store, ingestToken, corsOrigin } = {}) {
         }),
         cors,
       )
-    }
-
-    if (req.method === 'POST' && a === 'ingest' && b) {
-      if (!ingestToken) return sendJson(res, 503, { error: 'Приём данных отключён: токен не настроен' })
-      if (!tokenMatches(req.headers.authorization, ingestToken)) return sendJson(res, 401, { error: 'Нет доступа' })
-      const body = await readJson(req)
-      if (!Array.isArray(body)) throw new StoreError('Ожидается JSON-массив записей', 400)
-      if (body.length > MAX_BATCH) throw new StoreError(`Не больше ${MAX_BATCH} записей за запрос`, 413)
-      if (!body.every((x) => x && typeof x === 'object')) throw new StoreError('Каждая запись должна быть объектом', 400)
-      if (b === 'meters') return sendJson(res, 200, summarize(store.applyReadings(body)))
-      if (!HUB_SOURCES.includes(b)) throw new StoreError(`Неизвестный источник: ${b}`, 404)
-      return sendJson(res, 200, summarize(hub.ingest(b, body)))
     }
 
     return sendJson(res, 404, { error: 'Не найдено' }, cors)

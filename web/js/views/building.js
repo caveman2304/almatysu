@@ -1,6 +1,6 @@
 // Мониторинг дома: разрез по этажам со счётчиками квартир и список квартир.
 import { api } from '../api.js'
-import { html, mount, raw, esc, fmt, delta, chip, select, monthYear, STATUS_TEXT } from '../ui.js'
+import { money, html, mount, raw, esc, fmt, delta, chip, select, monthYear, STATUS_TEXT } from '../ui.js'
 import { barLine } from '../charts.js'
 import { sceneDefs, buildingThumb } from '../scene.js'
 
@@ -89,8 +89,8 @@ function crossSection(b) {
 }
 
 function householdRows(list) {
-  if (!list.length) return html`<tr><td colspan="5" class="empty">Ничего не найдено. Проверьте номер квартиры или этаж.</td></tr>`
-  return list.map((h) => html`<tr class="link" data-hid="${h.id}" tabindex="0"><td class="num">${h.no}</td><td><span class="dn">DN${h.dn}</span></td><td class="r num">${fmt(h.todayUse, 2)}</td><td><span class="status ${h.status}">${STATUS_TEXT[h.status]}</span></td></tr>`)
+  if (!list.length) return html`<tr><td colspan="4" class="empty">Ничего не найдено. Проверьте номер квартиры или этаж.</td></tr>`
+  return list.map((h) => html`<tr class="link" data-hid="${h.id}" tabindex="0"><td class="num">${h.no}</td><td class="r num">${fmt(h.todayUse, 2)}</td><td class="r num">${fmt(h.billedToday)}</td><td><span class="status ${h.status}">${STATUS_TEXT[h.status]}</span></td></tr>`)
 }
 
 function floorView(list, floors) {
@@ -195,7 +195,7 @@ export async function render(el, { id, isCurrent }) {
   const paint = () => {
     const list = visible()
     mount(box, tab === 'list'
-      ? html`<div class="table-wrap tbl-scroll"><table class="tbl"><thead><tr><th>Квартира</th><th>DN</th><th class="r">Сегодня, м³</th><th>Состояние</th></tr></thead><tbody>${householdRows(list)}</tbody></table></div>`
+      ? html`<div class="table-wrap tbl-scroll"><table class="tbl"><thead><tr><th>Квартира</th><th class="r">Сегодня, м³</th><th class="r">Начислено, ₸</th><th>Состояние</th></tr></thead><tbody>${householdRows(list)}</tbody>${list.length ? html`<tfoot><tr><td>Итого</td><td class="r num">${fmt(list.reduce((s, h) => s + h.todayUse, 0), 2)}</td><td class="r num">${fmt(list.reduce((s, h) => s + h.billedToday, 0))}</td><td></td></tr></tfoot>` : ''}</table></div><p class="hint">Начисление: расход × тариф ${fmt(b.billing.rate)} ₸ за м³. По дому: ${money(b.billing.today)} за сутки, ${money(b.billing.d30)} за 30 дней.</p>`
       : floorView(list, b.info.floors))
     highlight()
   }

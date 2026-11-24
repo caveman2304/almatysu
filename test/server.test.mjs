@@ -2,13 +2,22 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createDemoApp } from '../src/server.mjs'
 
-async function withServer(options, fn) {
+const realFetch = globalThis.fetch
+
+// Обычные тесты работают под администратором: cookie подставляется во все fetch на время теста.
+async function withServer(options, fn, { login = true } = {}) {
   const app = createDemoApp(options)
   await new Promise((r) => app.listen(0, '127.0.0.1', r))
   const base = `http://127.0.0.1:${app.address().port}`
   try {
+    if (login) {
+      const res = await realFetch(`${base}/api/auth/login`, { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin' }) })
+      const sid = res.headers.get('set-cookie').split(';')[0]
+      globalThis.fetch = (url, init = {}) => realFetch(url, { ...init, headers: { cookie: sid, ...init.headers } })
+    }
     await fn(base)
   } finally {
+    globalThis.fetch = realFetch
     await new Promise((r) => app.close(r))
   }
 }
@@ -148,5 +157,92 @@ test('GET /api/billing отдаёт периоды, график и компле
     assert.equal(b.tariff.total, 100)
     assert.equal(b.byComplex['7d'].length, 10)
     assert.ok(b.periods.today.billed > 0)
+  })
+})
+
+const post = (base, path, body, cookie) =>
+  fetch(`${base}${path}`, { method: 'POST', headers: cookie ? { cookie } : {}, body: JSON.stringify(body) })
+const sidOf = (res) => res.headers.get('set-cookie').split(';')[0]
+
+test('без входа API закрыт, /api/health и сайт открыты', async () => {
+  await withServer({}, async (base) => {
+    assert.equal((await fetch(`${base}/api/overview`)).status, 401)
+    assert.equal((await fetch(`${base}/api/billing`)).status, 401)
+    assert.equal((await fetch(`${base}/api/admin/users`)).status, 401)
+    assert.equal((await fetch(`${base}/api/health`)).status, 200)
+    assert.equal((await fetch(`${base}/`)).status, 200)
+  }, { login: false })
+})
+
+test('вход: верный пароль выдаёт cookie HttpOnly, неверный — 401, выход закрывает сессию', async () => {
+  await withServer({}, async (base) => {
+    assert.equal((await post(base, '/api/auth/login', { username: 'almatysu', password: 'wrong' })).status, 401)
+    const ok = await post(base, '/api/auth/login', { username: 'almatysu', password: 'almatysu' })
+    assert.equal(ok.status, 200)
+    assert.match(ok.headers.get('set-cookie'), /HttpOnly; SameSite=Strict/)
+    const cookie = sidOf(ok)
+    assert.equal((await fetch(`${base}/api/overview`, { headers: { cookie } })).status, 200)
+    assert.equal((await fetch(`${base}/api/auth/me`, { headers: { cookie } })).status, 200)
+    await post(base, '/api/auth/logout', {}, cookie)
+    assert.equal((await fetch(`${base}/api/overview`, { headers: { cookie } })).status, 401)
+  }, { login: false })
+})
+
+test('обычный пользователь не попадает в админку, админ попадает', async () => {
+  await withServer({}, async (base) => {
+    const user = sidOf(await post(base, '/api/auth/login', { username: 'almatysu', password: 'almatysu' }))
+    assert.equal((await fetch(`${base}/api/admin/users`, { headers: { cookie: user } })).status, 403)
+    assert.equal((await fetch(`${base}/api/admin/tariff`, { method: 'PUT', headers: { cookie: user }, body: '{}' })).status, 403)
+    const admin = sidOf(await post(base, '/api/auth/login', { username: 'admin', password: 'admin' }))
+    const users = await (await fetch(`${base}/api/admin/users`, { headers: { cookie: admin } })).json()
+    assert.deepEqual(users.map((u) => u.name).sort(), ['admin', 'almatysu'])
+    assert.ok(users.every((u) => !('hash' in u) && !('password' in u)))
+  }, { login: false })
+})
+
+test('подбор пароля: после 10 неудач вход блокируется даже с верным паролем', async () => {
+  await withServer({}, async (base) => {
+    for (let i = 0; i < 10; i++) await post(base, '/api/auth/login', { username: 'admin', password: 'x' + i })
+    assert.equal((await post(base, '/api/auth/login', { username: 'admin', password: 'admin' })).status, 429)
+  }, { login: false })
+})
+
+test('админка: создать пользователя, сменить пароль, удалить; защита от удаления себя', async () => {
+  await withServer({}, async (base) => {
+    const put = (path, body) => fetch(`${base}${path}`, { method: 'PUT', body: JSON.stringify(body) })
+    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'short', role: 'user' })).status, 400)
+    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'long-enough-1', role: 'root' })).status, 400)
+    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'long-enough-1', role: 'user' })).status, 201)
+    assert.equal((await post(base, '/api/admin/users', { username: 'IVAN', password: 'long-enough-1', role: 'user' })).status, 409)
+    const old = sidOf(await realFetch(`${base}/api/auth/login`, { method: 'POST', body: JSON.stringify({ username: 'ivan', password: 'long-enough-1' }) }))
+    assert.equal((await put('/api/admin/users/ivan/password', { password: 'another-pass-2' })).status, 200)
+    assert.equal((await realFetch(`${base}/api/overview`, { headers: { cookie: old } })).status, 401) // старая сессия закрыта
+    assert.equal((await post(base, '/api/auth/login', { username: 'ivan', password: 'another-pass-2' })).status, 200)
+    assert.equal((await fetch(`${base}/api/admin/users/admin`, { method: 'DELETE' })).status, 400)
+    assert.equal((await fetch(`${base}/api/admin/users/ivan`, { method: 'DELETE' })).status, 200)
+  })
+})
+
+test('админка: тариф меняет начисления, неверный тариф отклоняется', async () => {
+  await withServer({}, async (base) => {
+    const put = (body) => fetch(`${base}/api/admin/tariff`, { method: 'PUT', body: JSON.stringify(body) })
+    assert.equal((await put({ water: -1, sewage: 5 })).status, 400)
+    assert.equal((await put({ water: '10', sewage: 5 })).status, 400)
+    assert.equal((await put({ water: 0, sewage: 0 })).status, 400)
+    const before = (await (await fetch(`${base}/api/billing`)).json()).periods.today.billed
+    assert.equal((await put({ water: 200, sewage: 100 })).status, 200)
+    const after = await (await fetch(`${base}/api/billing`)).json()
+    assert.equal(after.tariff.total, 300)
+    assert.ok(Math.abs(after.periods.today.billed - before * 2) < 5)
+  })
+})
+
+test('дом: у каждой квартиры есть начисление, сумма сходится с итогом дома', async () => {
+  await withServer({}, async (base) => {
+    const b = await (await fetch(`${base}/api/buildings/cx-01-b01`)).json()
+    assert.ok(b.households.every((h) => Number.isInteger(h.billedToday) && h.billedToday >= 0))
+    const sum = b.households.reduce((s, h) => s + h.billedToday, 0)
+    assert.ok(Math.abs(sum - b.billing.today) <= b.households.length, `${sum} против ${b.billing.today}`)
+    assert.ok(b.billing.d30 > b.billing.today * 20)
   })
 })
