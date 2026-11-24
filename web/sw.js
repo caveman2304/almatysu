@@ -1,7 +1,7 @@
 // Service worker: оболочка приложения открывается без сети, данные никогда не кэшируются.
-const CACHE = 'almatysu-shell-v1'
+const CACHE = 'almatysu-shell-v2'
 // shortcut: список файлов оболочки ведётся вручную; новый файл в web/js нужно добавить сюда.
-const SHELL = ["/", "/css/app.css", "/favicon.svg", "/js/api.js", "/js/charts.js", "/js/main.js", "/js/scene.js", "/js/ui.js", "/js/underground.js", "/js/views/admin.js", "/js/views/alarms.js", "/js/views/billing.js", "/js/views/building.js", "/js/views/complex.js", "/js/views/home.js", "/js/views/login.js", "/js/views/meters.js", "/js/views/settings.js", "/js/views/stats.js", "/js/views/underground.js"]
+const SHELL = ["/", "/css/app.css", "/favicon.svg", "/js/api.js", "/js/charts.js", "/js/geomap.js", "/js/main.js", "/js/scene.js", "/js/ui.js", "/js/underground.js", "/js/views/admin.js", "/js/views/alarms.js", "/js/views/billing.js", "/js/views/building.js", "/js/views/complex.js", "/js/views/home.js", "/js/views/login.js", "/js/views/meters.js", "/js/views/settings.js", "/js/views/stats.js", "/js/views/underground.js"]
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)))
