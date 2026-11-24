@@ -254,3 +254,13 @@ test('стартовые пароли задаются через настрой
     assert.equal((await post(base, '/api/auth/login', { username: 'admin', password: 'Str0ng-start-pass' })).status, 200)
   }, { login: false })
 })
+
+test('PWA: манифест и service worker отдаются без входа, иконки на месте', async () => {
+  await withServer({}, async (base) => {
+    const m = await fetch(`${base}/manifest.webmanifest`)
+    assert.match(m.headers.get('content-type'), /manifest\+json/)
+    const manifest = await m.json()
+    for (const icon of manifest.icons) assert.equal((await fetch(`${base}${icon.src}`)).status, 200)
+    assert.match((await fetch(`${base}/sw.js`)).headers.get('content-type'), /javascript/)
+  }, { login: false })
+})

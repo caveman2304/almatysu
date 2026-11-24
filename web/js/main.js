@@ -41,7 +41,7 @@ function paintNav(hash) {
 
 function showState(kind, message) {
   mount(viewEl, html`<div class="card state ${kind}" role="${kind === 'error' ? 'alert' : 'status'}">${message}${kind === 'error' ? html`<p style="margin-top:12px"><button class="btn primary" id="retry">${icon('refresh', 16)} Повторить</button></p>` : ''}</div>`)
-  document.getElementById('retry')?.addEventListener('click', route)
+  document.getElementById('retry')?.addEventListener('click', () => location.reload())
 }
 
 function paintWho() {
@@ -112,10 +112,14 @@ document.getElementById('logout').addEventListener('click', async () => {
   location.hash = '#/'
   route()
 })
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {}) // без HTTPS не работает, сайт при этом остаётся рабочим
 tickClock()
 setInterval(tickClock, 15_000)
 // Узнаём, есть ли живая сессия, и только потом рисуем экран.
-fetch('/api/auth/me').then((r) => (r.ok ? r.json() : null)).catch(() => null).then((s) => {
-  session = s
-  route()
-})
+fetch('/api/auth/me').then(
+  (r) => Promise.resolve(r.ok ? r.json() : null).then((s) => {
+    session = s
+    route()
+  }),
+  () => showState('error', 'Нет связи с сервером. Проверьте подключение.'), // не путаем отсутствие сети с выходом из системы
+)
