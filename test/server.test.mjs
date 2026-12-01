@@ -300,14 +300,13 @@ test('должность задаёт роль и список разделов;
   })
 })
 
-test('разделы дорожной карты отдают данные; в роадмапе 31 мероприятие', async () => {
+test('разделы дорожной карты отдают данные; убранные разделы закрыты', async () => {
   await withServer({}, async (base) => {
-    for (const key of ['center', 'roadmap', 'tasks', 'gis', 'scada', 'orders', 'inspector', 'accounting', 'hr', 'edms', 'security', 'dictionaries', 'hydromodel', 'forecast']) {
+    for (const key of ['gis', 'orders', 'inspector', 'accounting', 'hr', 'edms', 'security', 'hydromodel', 'forecast']) {
       const body = await (await fetch(`${base}/api/eco/${key}`)).json()
       assert.ok(body.title && Array.isArray(body.kpis) && Array.isArray(body.tables), key)
     }
-    const road = await (await fetch(`${base}/api/eco/roadmap`)).json()
-    assert.equal(road.tables[0].rows.length, 31)
+    assert.equal((await fetch(`${base}/api/eco/roadmap`)).status, 403) // раздел убран из меню и закрыт
     const sec = await (await fetch(`${base}/api/eco/security`)).json()
     assert.ok(sec.tables[0].rows.some((r) => r.event === 'Вход'))
   })
@@ -320,12 +319,9 @@ test('заявки и задачи: создание, смена статуса,
     const o = await (await send('POST', '/api/eco/orders', { complexId: 'cx-01', type: 'leak', text: 'Течь на вводе' })).json()
     assert.equal((await send('PUT', `/api/eco/orders/${o.id}`, { status: 'done' })).status, 200)
     assert.equal((await send('PUT', `/api/eco/orders/${o.id}`, { status: 'bogus' })).status, 400)
-    assert.equal((await send('POST', '/api/eco/tasks', { title: 'Подготовить отчёт', due: '2027-01-10' })).status, 201)
-    assert.equal((await send('PUT', '/api/eco/roadmap/99', { done: true })).status, 404)
     const fin = await as(base, 'Бухгалтер, экономист')
     assert.equal((await realFetch(`${base}/api/eco/orders`, { headers: { cookie: fin.cookie } })).status, 403)
     const mgr = await as(base, 'Генеральный директор')
-    assert.equal((await realFetch(`${base}/api/eco/roadmap/1`, { method: 'PUT', headers: { cookie: mgr.cookie }, body: JSON.stringify({ done: true }) })).status, 200)
     assert.equal((await realFetch(`${base}/api/eco/orders`, { method: 'POST', headers: { cookie: mgr.cookie }, body: '{}' })).status, 403)
   })
 })
@@ -339,7 +335,7 @@ test('абонент видит только свой кабинет, кварт
     assert.deepEqual(sub.me.sections.map((s) => s.key), ['portal'])
     const portal = await (await realFetch(`${base}/api/portal`, { headers: { cookie: sub.cookie } })).json()
     assert.equal(portal.kpis.length, 4)
-    for (const p of ['/api/overview', '/api/billing', '/api/eco/center', '/api/complexes']) assert.equal((await realFetch(`${base}${p}`, { headers: { cookie: sub.cookie } })).status, 403, p)
+    for (const p of ['/api/overview', '/api/billing', '/api/eco/gis', '/api/complexes']) assert.equal((await realFetch(`${base}${p}`, { headers: { cookie: sub.cookie } })).status, 403, p)
     assert.equal((await fetch(`${base}/api/portal`)).status, 403)
   })
 })

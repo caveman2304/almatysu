@@ -226,7 +226,7 @@ export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth
       return handleEco(req, res, parts.slice(1), session)
     }
     // Каждый маршрут данных открыт ролям, у которых есть хотя бы один из связанных разделов.
-    const NEED = { snapshot: ['center', 'hydromodel'], overview: ['home'], complexes: ['complexes', 'meters', 'alarms', 'balance'], buildings: ['complexes', 'meters', 'alarms', 'balance'], balance: ['balance'], billing: ['billing'], alarms: ['alarms'], statistics: ['stats'], meters: ['meters'] }[a]
+    const NEED = { snapshot: ['hydromodel', 'settings'], overview: ['home'], complexes: ['complexes', 'meters', 'alarms', 'balance'], buildings: ['complexes', 'meters', 'alarms', 'balance'], balance: ['balance'], billing: ['billing'], alarms: ['alarms'], statistics: ['stats'], meters: ['meters'] }[a]
     if (!NEED) return sendJson(res, 404, { error: 'Не найдено' }, cors)
     if (!NEED.some((k) => canRead(session.role, k))) return sendJson(res, 403, { error: 'Нет доступа к разделу' })
 
