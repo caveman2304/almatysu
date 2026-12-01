@@ -73,6 +73,10 @@ export class CityStore {
     }
   }
 
+  get city() {
+    return this.#city
+  }
+
   get days() {
     return this.#city.days
   }

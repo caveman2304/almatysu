@@ -2,31 +2,21 @@
 import { html, mount, icon } from './ui.js'
 import { send } from './api.js'
 
-const NAV = [
-  { href: '#/', label: 'Главная', match: /^#\/?$/ },
-  { href: '#/complex', label: 'Комплексы', match: /^#\/complex/ },
-  { href: '#/building', label: 'Мониторинг воды', match: /^#\/building/ },
-  { href: '#/billing', label: 'Финансы', match: /^#\/billing/ },
-  { href: '#/stats', label: 'Статистика', match: /^#\/stats/ },
-  { href: '#/meters', label: 'Счётчики', match: /^#\/meters/ },
-  { href: '#/alarms', label: 'Тревоги', match: /^#\/alarms/ },
-  { href: '#/underground', label: '3D-разрез', match: /^#\/underground/ },
-  { href: '#/settings', label: 'Настройки', match: /^#\/settings/ },
-  { href: '#/admin', label: 'Админка', match: /^#\/admin/, admin: true },
-]
-
-// Ключи маршрутов — это имена модулей в views/.
+// Меню строится из session.sections (их выдаёт сервер по должности), экраны — модули в views/.
 const ROUTES = [
   { re: /^#\/?$/, view: 'home' },
   { re: /^#\/complex(?:\/([\w-]+))?$/, view: 'complex' },
   { re: /^#\/building(?:\/([\w-]+))?$/, view: 'building' },
   { re: /^#\/billing$/, view: 'billing' },
+  { re: /^#\/balance$/, view: 'balance' },
   { re: /^#\/stats$/, view: 'stats' },
   { re: /^#\/meters$/, view: 'meters' },
   { re: /^#\/alarms$/, view: 'alarms' },
   { re: /^#\/underground$/, view: 'underground' },
   { re: /^#\/settings$/, view: 'settings' },
   { re: /^#\/admin$/, view: 'admin' },
+  { re: /^#\/m\/(\w+)$/, view: 'module' },
+  { re: /^#\/(hydromodel|forecast|dictionaries|portal)$/, view: 'module' },
 ]
 
 const viewEl = document.getElementById('view')
@@ -36,7 +26,11 @@ let cleanup = null
 let session = null // { name, role } или null, пока не вошли
 
 function paintNav(hash) {
-  mount(navEl, html`${NAV.filter((n) => session && (!n.admin || session.role === 'admin')).map((n) => html`<a href="${n.href}" ${n.match.test(hash) ? html`aria-current="page"` : ''}>${n.label}</a>`)}`)
+  const items = session?.sections ?? []
+  const groups = [...new Set(items.map((i) => i.group))]
+  const here = (i) => (i.href === '#/' ? /^#\/?$/.test(hash) : hash === i.href || hash.startsWith(`${i.href}/`))
+  mount(navEl, html`${groups.map((g) => html`<span class="nav-group">${g}</span>${items.filter((i) => i.group === g).map((i) => html`<a href="${i.href}" ${here(i) ? html`aria-current="page"` : ''}>${i.title}</a>`)}`)}`)
+  navEl.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
 }
 
 function showState(kind, message) {
@@ -74,12 +68,18 @@ async function route() {
     showState('error', 'Такой страницы нет.')
     return
   }
+  // Не даём открыть раздел, которого нет в меню роли (сервер всё равно ответит 403).
+  const section = session.sections.find((i) => i.href === hash.replace(/^(#\/(?:complex|building))\/.*/, '$1'))
+  if (!section && !/^#\/(building|complex)/.test(hash)) {
+    location.hash = session.sections[0]?.href ?? '#/'
+    return
+  }
 
   mount(viewEl, html`<div class="skeleton" style="height:320px" aria-label="Загрузка"></div>`)
   try {
     const mod = await import(`./views/${match.r.view}.js`)
     const host = document.createElement('div') // слушатели экрана умирают вместе с host
-    const result = await mod.render(host, { id: match.m[1] ?? null, isCurrent: () => token === renderToken, session })
+    const result = await mod.render(host, { id: match.m[1] ?? null, key: match.m[1] ?? null, isCurrent: () => token === renderToken, session })
     if (token !== renderToken) {
       result?.cleanup?.()
       return

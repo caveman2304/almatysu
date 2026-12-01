@@ -9,6 +9,8 @@ import { createDemoHub } from './sample.mjs'
 import { generateCity } from './city/generate.mjs'
 import { CityStore, DEFAULT_TARIFF, StoreError } from './city/store.mjs'
 import { Auth, SESSION_TTL_MS } from './auth.mjs'
+import { canRead, canWrite, sectionsFor } from './access.mjs'
+import { Eco, ECO_KEYS } from './eco/index.mjs'
 
 const MAX_BODY_BYTES = 1_000_000
 const MAX_BATCH = 5000
@@ -112,7 +114,8 @@ async function serveStatic(pathname, res) {
   }
 }
 
-export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth() } = {}) {
+export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth(), eco = new Eco(store) } = {}) {
+  const withSections = (s) => ({ ...s, sections: sectionsFor(s.role) })
   const cors = corsOrigin ? { 'access-control-allow-origin': corsOrigin } : {}
 
   const cookie = (req, value, maxAge) =>
@@ -122,7 +125,7 @@ export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth
     if (req.method === 'POST' && action === 'login') {
       const body = await readJson(req)
       const token = auth.login(body?.username ?? '', body?.password ?? '', req.socket.remoteAddress)
-      return sendJson(res, 200, auth.session(token), { 'set-cookie': cookie(req, token, SESSION_TTL_MS / 1000) })
+      return sendJson(res, 200, withSections(auth.session(token)), { 'set-cookie': cookie(req, token, SESSION_TTL_MS / 1000) })
     }
     if (req.method === 'POST' && action === 'logout') {
       auth.logout(sidFrom(req))
@@ -130,7 +133,7 @@ export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth
     }
     if (req.method === 'GET' && action === 'me') {
       const session = auth.session(sidFrom(req))
-      return session ? sendJson(res, 200, session) : sendJson(res, 401, { error: 'Требуется вход' })
+      return session ? sendJson(res, 200, withSections(session)) : sendJson(res, 401, { error: 'Требуется вход' })
     }
     return sendJson(res, 404, { error: 'Не найдено' })
   }
@@ -140,16 +143,21 @@ export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth
       if (req.method === 'GET') return sendJson(res, 200, auth.listUsers())
       if (req.method === 'POST') {
         const body = await readJson(req)
-        auth.createUser(body?.username, body?.password, body?.role)
+        const hid = body?.householdId || null
+        if (hid && !eco.hasHousehold(hid)) throw new StoreError('Неизвестная квартира', 400)
+        auth.createUser(body?.username, body?.password, body?.position, hid)
+        auth.record('user_create', { user: session.name, ip: req.socket.remoteAddress, ok: true, detail: body.username })
         return sendJson(res, 201, auth.listUsers())
       }
     }
     if (what === 'users' && name && sub === 'password' && req.method === 'PUT') {
       auth.setPassword(decode(name), (await readJson(req))?.password)
+      auth.record('password_set', { user: session.name, ip: req.socket.remoteAddress, ok: true, detail: decode(name) })
       return sendJson(res, 200, { ok: true })
     }
     if (what === 'users' && name && !sub && req.method === 'DELETE') {
       auth.deleteUser(decode(name), session.name)
+      auth.record('user_delete', { user: session.name, ip: req.socket.remoteAddress, ok: true, detail: decode(name) })
       return sendJson(res, 200, auth.listUsers())
     }
     if (what === 'tariff' && !name) {
@@ -157,8 +165,26 @@ export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth
       if (req.method === 'PUT') {
         const body = await readJson(req)
         store.setTariff({ water: body?.water, sewage: body?.sewage })
+        auth.record('tariff_set', { user: session.name, ip: req.socket.remoteAddress, ok: true, detail: `${body.water}/${body.sewage}` })
         return sendJson(res, 200, store.tariff)
       }
+    }
+    return sendJson(res, 404, { error: 'Не найдено' })
+  }
+
+  async function handleEco(req, res, [key, id], session) {
+    const ip = req.socket.remoteAddress
+    if (req.method === 'GET' && !id) return sendJson(res, 200, { ...eco.view(key, { audit: key === 'security' ? auth.auditLog(100) : [], users: key === 'security' || key === 'dictionaries' ? auth.listUsers() : [] }), writable: canWrite(session.role, key) })
+    if (!canWrite(session.role, key)) return sendJson(res, 403, { error: 'Нет прав на изменение' })
+    const body = await readJson(req)
+    if (key === 'orders' && req.method === 'POST' && !id) return sendJson(res, 201, eco.addOrder(body ?? {}))
+    if (key === 'orders' && req.method === 'PUT' && id) return sendJson(res, 200, eco.setOrderStatus(decode(id), body?.status))
+    if (key === 'tasks' && req.method === 'POST' && !id) return sendJson(res, 201, eco.addTask(body ?? {}))
+    if (key === 'tasks' && req.method === 'PUT' && id) return sendJson(res, 200, eco.toggleTask(decode(id), body?.done))
+    if (key === 'roadmap' && req.method === 'PUT' && id) {
+      const r = eco.setRoadmapDone(Number(id), body?.done)
+      auth.record('roadmap_done', { user: session.name, ip, ok: true, detail: `${id}=${r.done}` })
+      return sendJson(res, 200, r)
     }
     return sendJson(res, 404, { error: 'Не найдено' })
   }
@@ -189,6 +215,20 @@ export function createApp({ hub, store, ingestToken, corsOrigin, auth = new Auth
       if (session.role !== 'admin') return sendJson(res, 403, { error: 'Нужны права администратора' })
       return handleAdmin(req, res, parts.slice(1), session)
     }
+
+    if (a === 'portal') {
+      if (!get || !session.householdId || !canRead(session.role, 'portal')) return sendJson(res, 403, { error: 'Нет доступа' })
+      return sendJson(res, 200, eco.portal(session.householdId))
+    }
+    if (a === 'eco') {
+      if (!ECO_KEYS.includes(b) || b === 'portal') return sendJson(res, 404, { error: 'Раздел не найден' })
+      if (!canRead(session.role, b)) return sendJson(res, 403, { error: 'Нет доступа к разделу' })
+      return handleEco(req, res, parts.slice(1), session)
+    }
+    // Каждый маршрут данных открыт ролям, у которых есть хотя бы один из связанных разделов.
+    const NEED = { snapshot: ['center', 'hydromodel'], overview: ['home'], complexes: ['complexes', 'meters', 'alarms', 'balance'], buildings: ['complexes', 'meters', 'alarms', 'balance'], balance: ['balance'], billing: ['billing'], alarms: ['alarms'], statistics: ['stats'], meters: ['meters'] }[a]
+    if (!NEED) return sendJson(res, 404, { error: 'Не найдено' }, cors)
+    if (!NEED.some((k) => canRead(session.role, k))) return sendJson(res, 403, { error: 'Нет доступа к разделу' })
 
     if (get && a === 'snapshot' && !b) return sendJson(res, 200, hub.snapshot(), cors)
     if (get && a === 'overview' && !b) return sendJson(res, 200, store.overview(q.get('range') ?? 'today'), cors)

@@ -19,7 +19,11 @@ const ENDPOINTS = [
   ['GET', '/api/alarms', 'Тревоги'],
   ['GET', '/api/statistics?range=7d|30d', 'Сравнение комплексов'],
   ['GET', '/api/snapshot', 'Единый снимок хаба (ГИС, SCADA, биллинг, лаборатория)'],
-  ['POST', '/api/ingest/meters', 'Показания квартирных счётчиков (нужен токен)'],
+  ['POST', '/api/ingest/meters', 'Показания квартирных счётчиков, формат АСДСП 2.0 (нужен токен)'],
+  ['GET', '/api/balance', 'Водный баланс по комплексам (подача / учёт / потери)'],
+  ['GET', '/api/eco/:раздел', 'Данные раздела Экосистемы: center, roadmap, tasks, gis, scada, orders, inspector, accounting, hr, edms, security, dictionaries, hydromodel, forecast'],
+  ['POST', '/api/eco/orders · /api/eco/tasks', 'Создать заявку или задачу; PUT …/:id — сменить статус'],
+  ['GET', '/api/portal', 'Личный кабинет абонента (только своя квартира)'],
   ['POST', '/api/ingest/:source', 'Данные источника хаба: gis, scada, billing, lab (нужен токен)'],
 ]
 

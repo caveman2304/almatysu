@@ -2,20 +2,20 @@
 import { api, send } from '../api.js'
 import { html, mount, fmt, chip, select, icon } from '../ui.js'
 
-const ROLES = [{ value: 'user', label: 'Пользователь' }, { value: 'admin', label: 'Администратор' }]
-const ROLE_TEXT = { user: 'Пользователь', admin: 'Администратор' }
+const POSITIONS = ['Администратор системы', 'Заместитель генерального директора по цифровому развитию', 'Руководитель управления автоматизации', 'Генеральный директор', 'Директор департамента', 'Диспетчер ЦДС', 'Инженер департамента водопроводных сетей', 'Контролёр', 'Бригадир аварийной бригады', 'Специалист абонентской службы', 'Бухгалтер, экономист', 'Специалист по кадрам', 'Сотрудник (полный просмотр)', 'Абонент'].map((p) => ({ value: p, label: p }))
 
 const usersCard = (users, me) => html`
   <div class="card-head"><h2>${chip('user', 'violet')} Пользователи</h2></div>
-  <div class="table-wrap"><table class="tbl"><thead><tr><th>Логин</th><th>Роль</th><th class="r">Действия</th></tr></thead><tbody>
-    ${users.map((u) => html`<tr><td><b>${u.name}</b>${u.name === me ? html` <small class="hint">(вы)</small>` : ''}</td><td>${ROLE_TEXT[u.role]}</td>
+  <div class="table-wrap"><table class="tbl"><thead><tr><th>Логин</th><th>Должность</th><th>Доступ</th><th class="r">Действия</th></tr></thead><tbody>
+    ${users.map((u) => html`<tr><td><b>${u.name}</b>${u.name === me ? html` <small class="hint">(вы)</small>` : ''}</td><td>${u.position}${u.householdId ? html` <small class="hint">${u.householdId}</small>` : ''}</td><td>${u.role}</td>
       <td class="r"><button class="btn" data-pass="${u.name}">Сменить пароль</button> ${u.name === me ? '' : html`<button class="btn" data-del="${u.name}">Удалить</button>`}</td></tr>`)}
   </tbody></table></div>
   <form class="admin-form" id="new-user" autocomplete="off">
     <h3>Новый пользователь</h3>
     <label class="field">Логин<input name="username" required pattern="[A-Za-z0-9_.\\-]{3,32}" title="3–32 символа: латиница, цифры, . - _"></label>
     <label class="field">Пароль (от 8 символов)<input name="password" type="password" minlength="8" required autocomplete="new-password"></label>
-    <label class="field">Роль${select('role', ROLES, 'user', 'Роль')}</label>
+    <label class="field">Должность (роль назначается по ней)${select('position', POSITIONS, 'Сотрудник (полный просмотр)', 'Должность')}</label>
+    <label class="field">ID квартиры (только для абонента)<input name="householdId" placeholder="cx-01-b01-h101"></label>
     <button class="btn primary" type="submit">${icon('user', 16)} Создать</button>
   </form>
   <form class="admin-form" id="pass-form" hidden>
@@ -85,7 +85,7 @@ export async function render(el, { isCurrent, session }) {
     const f = e.target
     try {
       if (f.id === 'new-user') {
-        const list = await send('POST', '/admin/users', { username: f.username.value, password: f.password.value, role: f.role.value })
+        const list = await send('POST', '/admin/users', { username: f.username.value, password: f.password.value, position: f.position.value, householdId: f.householdId.value.trim() || undefined })
         repaint(list)
         say(msg(), `Пользователь ${f.username.value} создан.`)
       } else if (f.id === 'pass-form') {

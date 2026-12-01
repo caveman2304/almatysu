@@ -341,3 +341,13 @@ tfoot td { font-weight: 800; border-top: 2px solid var(--line); }
 .field input[type=range] { border: 0; padding: 0; min-height: 28px; background: transparent; }
 .gm-offline { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); z-index: 3; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 6px 12px; font-size: 12px; font-weight: 700; max-width: calc(100% - 100px); text-align: center; }
 .gm-offline[hidden] { display: none; }
+
+.nav-group { align-self: center; padding: 0 6px 0 10px; font-size: 10px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); white-space: nowrap; border-left: 1px solid var(--line); }
+.nav-group:first-child { border-left: 0; padding-left: 4px; }
+.badge.ok { background: var(--good-soft); color: var(--good); }
+.badge.muted { background: var(--line); color: var(--muted); }
+progress { width: 90px; height: 8px; vertical-align: middle; accent-color: var(--brand); }
+.field select { max-width: 100%; min-width: 0; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; padding: 8px 12px; min-height: 40px; font: inherit; font-weight: 600; color: var(--ink); }
+.admin-form .field { flex: 1 1 200px; }
+.card + .period-grid, .period-grid + .stack, .page-sub + .card { margin-top: 14px; }
+.period-grid + .card, .card + .card { margin-top: 14px; }

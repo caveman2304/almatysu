@@ -210,10 +210,10 @@ test('подбор пароля: после 10 неудач вход блоки�
 test('админка: создать пользователя, сменить пароль, удалить; защита от удаления себя', async () => {
   await withServer({}, async (base) => {
     const put = (path, body) => fetch(`${base}${path}`, { method: 'PUT', body: JSON.stringify(body) })
-    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'short', role: 'user' })).status, 400)
-    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'long-enough-1', role: 'root' })).status, 400)
-    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'long-enough-1', role: 'user' })).status, 201)
-    assert.equal((await post(base, '/api/admin/users', { username: 'IVAN', password: 'long-enough-1', role: 'user' })).status, 409)
+    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'short', position: 'Сотрудник (полный просмотр)' })).status, 400)
+    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'long-enough-1', position: 'Король' })).status, 400)
+    assert.equal((await post(base, '/api/admin/users', { username: 'ivan', password: 'long-enough-1', position: 'Сотрудник (полный просмотр)' })).status, 201)
+    assert.equal((await post(base, '/api/admin/users', { username: 'IVAN', password: 'long-enough-1', position: 'Сотрудник (полный просмотр)' })).status, 409)
     const old = sidOf(await realFetch(`${base}/api/auth/login`, { method: 'POST', body: JSON.stringify({ username: 'ivan', password: 'long-enough-1' }) }))
     assert.equal((await put('/api/admin/users/ivan/password', { password: 'another-pass-2' })).status, 200)
     assert.equal((await realFetch(`${base}/api/overview`, { headers: { cookie: old } })).status, 401) // старая сессия закрыта
@@ -275,4 +275,71 @@ test('GET /api/balance закрыт входом и отдаёт баланс п
   await withServer({}, async (base) => {
     assert.equal((await fetch(`${base}/api/balance`)).status, 401)
   }, { login: false })
+})
+
+// ---------- Экосистема: роли, разделы дорожной карты ----------
+async function as(base, position, extra = {}) {
+  const admin = (await realFetch(`${base}/api/auth/login`, { method: 'POST', body: JSON.stringify({ username: 'admin', password: 'admin' }) })).headers.get('set-cookie').split(';')[0]
+  const username = 'u' + [...position].reduce((a, c) => (a * 31 + c.charCodeAt(0)) % 100003, 7) + (extra.householdId ? 'h' : '')
+  const made = await realFetch(`${base}/api/admin/users`, { method: 'POST', headers: { cookie: admin }, body: JSON.stringify({ username, password: 'long-enough-1', position, ...extra }) })
+  assert.equal(made.status, 201)
+  const res = await realFetch(`${base}/api/auth/login`, { method: 'POST', body: JSON.stringify({ username, password: 'long-enough-1' }) })
+  return { cookie: res.headers.get('set-cookie').split(';')[0], me: await res.json() }
+}
+
+test('должность задаёт роль и список разделов; чужие разделы закрыты на сервере', async () => {
+  await withServer({}, async (base) => {
+    const hr = await as(base, 'Специалист по кадрам')
+    assert.equal(hr.me.role, 'hr')
+    assert.deepEqual(hr.me.sections.map((s) => s.key), ['hr', 'edms'])
+    const get = (path) => realFetch(`${base}${path}`, { headers: { cookie: hr.cookie } })
+    assert.equal((await get('/api/eco/hr')).status, 200)
+    assert.equal((await get('/api/eco/accounting')).status, 403)
+    assert.equal((await get('/api/billing')).status, 403)
+    assert.equal((await get('/api/eco/nope')).status, 404)
+  })
+})
+
+test('разделы дорожной карты отдают данные; в роадмапе 31 мероприятие', async () => {
+  await withServer({}, async (base) => {
+    for (const key of ['center', 'roadmap', 'tasks', 'gis', 'scada', 'orders', 'inspector', 'accounting', 'hr', 'edms', 'security', 'dictionaries', 'hydromodel', 'forecast']) {
+      const body = await (await fetch(`${base}/api/eco/${key}`)).json()
+      assert.ok(body.title && Array.isArray(body.kpis) && Array.isArray(body.tables), key)
+    }
+    const road = await (await fetch(`${base}/api/eco/roadmap`)).json()
+    assert.equal(road.tables[0].rows.length, 31)
+    const sec = await (await fetch(`${base}/api/eco/security`)).json()
+    assert.ok(sec.tables[0].rows.some((r) => r.event === 'Вход'))
+  })
+})
+
+test('заявки и задачи: создание, смена статуса, проверка входа; право записи по роли', async () => {
+  await withServer({}, async (base) => {
+    const send = (method, path, body) => fetch(`${base}${path}`, { method, body: JSON.stringify(body) })
+    assert.equal((await send('POST', '/api/eco/orders', { complexId: 'cx-01', type: 'leak', text: '' })).status, 400)
+    const o = await (await send('POST', '/api/eco/orders', { complexId: 'cx-01', type: 'leak', text: 'Течь на вводе' })).json()
+    assert.equal((await send('PUT', `/api/eco/orders/${o.id}`, { status: 'done' })).status, 200)
+    assert.equal((await send('PUT', `/api/eco/orders/${o.id}`, { status: 'bogus' })).status, 400)
+    assert.equal((await send('POST', '/api/eco/tasks', { title: 'Подготовить отчёт', due: '2027-01-10' })).status, 201)
+    assert.equal((await send('PUT', '/api/eco/roadmap/99', { done: true })).status, 404)
+    const fin = await as(base, 'Бухгалтер, экономист')
+    assert.equal((await realFetch(`${base}/api/eco/orders`, { headers: { cookie: fin.cookie } })).status, 403)
+    const mgr = await as(base, 'Генеральный директор')
+    assert.equal((await realFetch(`${base}/api/eco/roadmap/1`, { method: 'PUT', headers: { cookie: mgr.cookie }, body: JSON.stringify({ done: true }) })).status, 200)
+    assert.equal((await realFetch(`${base}/api/eco/orders`, { method: 'POST', headers: { cookie: mgr.cookie }, body: '{}' })).status, 403)
+  })
+})
+
+test('абонент видит только свой кабинет, квартира проверяется при создании', async () => {
+  await withServer({}, async (base) => {
+    const admin = await fetch(`${base}/api/admin/users`, { method: 'POST', body: JSON.stringify({ username: 'sub0', password: 'long-enough-1', position: 'Абонент', householdId: 'нет' }) })
+    assert.equal(admin.status, 400)
+    const hid = (await (await fetch(`${base}/api/buildings/cx-01-b01`)).json()).households[0].id
+    const sub = await as(base, 'Абонент', { householdId: hid })
+    assert.deepEqual(sub.me.sections.map((s) => s.key), ['portal'])
+    const portal = await (await realFetch(`${base}/api/portal`, { headers: { cookie: sub.cookie } })).json()
+    assert.equal(portal.kpis.length, 4)
+    for (const p of ['/api/overview', '/api/billing', '/api/eco/center', '/api/complexes']) assert.equal((await realFetch(`${base}${p}`, { headers: { cookie: sub.cookie } })).status, 403, p)
+    assert.equal((await fetch(`${base}/api/portal`)).status, 403)
+  })
 })

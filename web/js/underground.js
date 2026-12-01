@@ -1,7 +1,7 @@
 if (location.search.indexOf('embed') !== -1) document.body.classList.add('embed');
 (function () {
   var EMBEDDED = null;
-  var snap = EMBEDDED;
+  var snap = EMBEDDED || { assets: [], sources: {}, series: {} };
 
   var METRIC = {
     pressure: ['Давление', 'бар', 2],
