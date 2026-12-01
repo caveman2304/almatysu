@@ -359,3 +359,11 @@ progress { width: 90px; height: 8px; vertical-align: middle; accent-color: var(-
 }
 .no-nav .side, .no-nav .side-toggle { display: none; }
 .no-nav .shell { grid-template-columns: minmax(0, 1fr); }
+
+.gm-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.gm-line { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.gm-line.main { stroke: #0d5a9c; opacity: .9; }
+.gm-line.distribution { stroke: #12a594; opacity: .95; }
+.gm-marker.source { background: #12304a; }
+.legend-lines { display: flex; flex-wrap: wrap; gap: 14px; margin: 10px 0 0; font-size: 12px; font-weight: 700; color: var(--muted); }
+.legend-lines i { display: inline-block; width: 28px; height: 0; border-top: 4px solid; vertical-align: middle; margin-right: 6px; border-radius: 2px; }

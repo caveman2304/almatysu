@@ -302,11 +302,16 @@ test('должность задаёт роль и список разделов;
 
 test('разделы дорожной карты отдают данные; убранные разделы закрыты', async () => {
   await withServer({}, async (base) => {
-    for (const key of ['gis', 'orders', 'inspector', 'accounting', 'hr', 'edms', 'security', 'hydromodel', 'forecast']) {
+    for (const key of ['gis', 'orders', 'inspector', 'accounting', 'hr', 'edms', 'security', 'forecast']) {
       const body = await (await fetch(`${base}/api/eco/${key}`)).json()
       assert.ok(body.title && Array.isArray(body.kpis) && Array.isArray(body.tables), key)
     }
     assert.equal((await fetch(`${base}/api/eco/roadmap`)).status, 403) // раздел убран из меню и закрыт
+    assert.equal((await fetch(`${base}/api/eco/hydromodel`)).status, 403)
+    const gis = await (await fetch(`${base}/api/eco/gis`)).json()
+    assert.equal(gis.map.points.length, 11)
+    assert.equal(gis.map.lines.filter((l) => l.kind === 'main').length, 10)
+    assert.ok(gis.map.lines.every((l) => l.coords.length >= 3 && l.km > 0))
     const sec = await (await fetch(`${base}/api/eco/security`)).json()
     assert.ok(sec.tables[0].rows.some((r) => r.event === 'Вход'))
   })

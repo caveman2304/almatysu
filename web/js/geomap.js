@@ -21,18 +21,19 @@ export function project(lat, lon, z) {
  * @param detail    (point) => html-строка карточки выбранной точки
  * @param onSelect  (point|null) => void
  */
-export function mountGeoMap(host, { points, marker, detail, onSelect = () => {} }) {
+export function mountGeoMap(host, { points, lines = [], marker, detail, onSelect = () => {} }) {
   host.classList.add('geomap')
   host.setAttribute('role', 'group')
   host.setAttribute('aria-label', 'Карта Алматы с комплексами')
   host.tabIndex = 0
-  host.innerHTML = `<div class="gm-tiles"></div><div class="gm-markers"></div>
+  host.innerHTML = `<div class="gm-tiles"></div><svg class="gm-lines" aria-hidden="true"></svg><div class="gm-markers"></div>
     <div class="gm-ctl"><button type="button" data-z="1" aria-label="Приблизить">+</button><button type="button" data-z="-1" aria-label="Отдалить">−</button><button type="button" data-fit aria-label="Показать все комплексы" title="Показать все">⌖</button></div>
     <div class="gm-offline" hidden>Подложка карты не загрузилась: метки показаны без неё.</div>
     <div class="gm-detail" hidden></div>
     <div class="gm-attr">© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a></div>`
   const tilePane = host.querySelector('.gm-tiles')
   const markerPane = host.querySelector('.gm-markers')
+  const linePane = host.querySelector('.gm-lines')
   const detailEl = host.querySelector('.gm-detail')
 
   const tiles = new Map()
@@ -104,6 +105,10 @@ export function mountGeoMap(host, { points, marker, detail, onSelect = () => {} 
         img.remove()
         tiles.delete(key)
       }
+    }
+    // Линии сетей: <path> на каждую линию, пересчитываются при каждом сдвиге и масштабе.
+    if (lines.length) {
+      linePane.innerHTML = lines.map((l) => `<path class="gm-line ${l.kind}" stroke-width="${l.width ?? 3}" d="${l.coords.map(([la, lo], i) => { const q = project(la, lo, z); return `${i ? 'L' : 'M'}${(q.x - x0).toFixed(1)} ${(q.y - y0).toFixed(1)}` }).join('')}"/>`).join('')
     }
     for (const p of points) {
       const el = els.get(p.id)

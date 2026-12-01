@@ -3,6 +3,7 @@
 import { hashString } from '../city/prng.mjs'
 import { LEAK_EXPONENT, StoreError, PRESSURE_HIGH_MPA } from '../city/store.mjs'
 import { ROLE_TITLES, ROLE_SECTIONS, SECTIONS } from '../access.mjs'
+import { buildNetwork, SOURCE } from './network.mjs'
 import { ROADMAP, TARGETS, SECTION_REFS, itemStatus, itemProgress } from './roadmap.mjs'
 
 const round = (n, d = 1) => Math.round(n * 10 ** d) / 10 ** d
@@ -180,19 +181,28 @@ export class Eco {
   }
 
   _gis() {
+    const bal = this.#store.balance().complexes
+    const cxs = this.#store.city.complexes
+    const lines = buildNetwork(cxs.map((c) => ({ id: c.id, name: c.name, lat: c.geo.lat, lon: c.geo.lon, dn: c.dn })))
     const rows = this.#complexRows((cx, h) => {
-      const km = round(cx.buildings.length * 0.6 + (h % 25) / 10, 1)
-      const pct = 10 + (h % 30)
-      return { name: cx.name, district: cx.geo.district, km, pct, objects: cx.buildings.length * 14 + (h % 40) }
+      const own = lines.filter((l) => l.complexId === cx.id)
+      return { name: cx.name, district: cx.geo.district, km: round(sum(own.map((l) => l.km)), 1), pct: 10 + (h % 30), objects: cx.buildings.length * 14 + (h % 40) }
     })
-    const km = sum(rows.map((r) => r.km))
-    const pct = round(sum(rows.map((r) => r.km * r.pct)) / km, 0)
+    const km = sum(lines.map((l) => l.km))
+    const pct = round(sum(rows.map((r) => r.km * r.pct)) / sum(rows.map((r) => r.km)), 0)
     return {
-      title: 'ГИС сетей',
-      subtitle: 'Оцифровка водопроводных сетей с атрибутами (мероприятие 23, 01.03.2027 – 31.12.2028)',
-      kpis: [{ label: 'Длина сетей в демо-модели', value: `${round(km, 1)} км` }, { label: 'Оцифровано (демо)', value: `${pct}%`, hint: 'цель: 60% к концу 2027, 100% к концу 2028' }, { label: 'Объектов в базе', value: fmt(sum(rows.map((r) => r.objects))) }],
+      title: 'ГИС',
+      subtitle: 'Карта Алматы с водопроводными сетями; оцифровка сетей с атрибутами (мероприятие 23, 01.03.2027 – 31.12.2028)',
+      kpis: [{ label: 'Длина сетей на карте', value: `${round(km, 1)} км`, hint: 'магистрали и распределительные сети (условная схема)' }, { label: 'Оцифровано (демо)', value: `${pct}%`, hint: 'цель: 60% к концу 2027, 100% к концу 2028' }, { label: 'Объектов в базе', value: fmt(sum(rows.map((r) => r.objects))) }],
+      map: {
+        points: [
+          { id: SOURCE.id, name: SOURCE.name, lat: SOURCE.lat, lon: SOURCE.lon, source: true },
+          ...cxs.map((c) => ({ id: c.id, name: c.name, lat: c.geo.lat, lon: c.geo.lon, district: c.geo.district, elevation: c.geo.elevation, pressure: bal.find((b) => b.id === c.id).pressure, nrwPct: bal.find((b) => b.id === c.id).nrwPct, buildings: c.buildings.length })),
+        ],
+        lines,
+      },
       tables: [{ title: 'Покрытие по комплексам', columns: [col('name', 'Комплекс'), col('district', 'Район'), num('km', 'Сети, км'), num('pct', 'Оцифровано, %'), num('objects', 'Объектов')], rows }],
-      notes: ['Карта со слоями — страница «Комплексы» и вкладка карты на главной. Точные данные придут из ГИС по API.'],
+      notes: ['Трассы условные: магистрали идут от водозабора к комплексам по кратчайшим связям. Точные данные придут из ГИС по POST /api/ingest/gis.'],
     }
   }
 
