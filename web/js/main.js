@@ -26,11 +26,12 @@ let cleanup = null
 let session = null // { name, role } или null, пока не вошли
 
 function paintNav(hash) {
+  document.body.classList.toggle('no-nav', !session)
   const items = session?.sections ?? []
   const groups = [...new Set(items.map((i) => i.group))]
   const here = (i) => (i.href === '#/' ? /^#\/?$/.test(hash) : hash === i.href || hash.startsWith(`${i.href}/`))
   mount(navEl, html`${groups.map((g) => html`<span class="nav-group">${g}</span>${items.filter((i) => i.group === g).map((i) => html`<a href="${i.href}" ${here(i) ? html`aria-current="page"` : ''}>${i.title}</a>`)}`)}`)
-  navEl.querySelector('[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' })
+  navEl.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' })
 }
 
 function showState(kind, message) {
@@ -123,3 +124,17 @@ fetch('/api/auth/me').then(
   }),
   () => showState('error', 'Нет связи с сервером. Проверьте подключение.'), // не путаем отсутствие сети с выходом из системы
 )
+
+// Боковое меню: скрывается и раскрывается, выбор запоминается; на узком экране по умолчанию скрыто и закрывается после перехода.
+const narrow = matchMedia('(max-width: 900px)')
+const sideBtn = document.getElementById('side-toggle')
+const setSide = (open, save = true) => {
+  document.body.classList.toggle('side-hidden', !open)
+  sideBtn.setAttribute('aria-expanded', String(open))
+  if (save) try { localStorage.setItem('side', open ? '1' : '0') } catch {}
+}
+let saved = null
+try { saved = localStorage.getItem('side') } catch {}
+setSide(narrow.matches ? false : saved !== '0', false)
+sideBtn.addEventListener('click', () => setSide(document.body.classList.contains('side-hidden')))
+window.addEventListener('hashchange', () => narrow.matches && setSide(false, false))
